@@ -24,7 +24,7 @@ public final class CsvReader {
     }
 
     /**
-     * The bytes of a file as text. Excel saves "CSV UTF-8" with a marker at the start,
+     * The bytes of a file as CSV text. An Excel workbook is converted. Excel saves "CSV UTF-8" with a marker at the start,
      * and plain "CSV" in the Windows character set, so both are understood.
      */
     public static String decode(byte[] file) {
@@ -32,9 +32,13 @@ public final class CsvReader {
             throw new ValidationException("This file is larger than 2 MB. Split it into "
                     + "smaller files.");
         }
-        if (file.length >= 2 && file[0] == 'P' && file[1] == 'K') {
-            throw new ValidationException("This is an Excel workbook, not a CSV file. In "
-                    + "Excel choose Save As and the type \"CSV UTF-8 (Comma delimited)\".");
+        if (ExcelReader.isZip(file)) {
+            return ExcelReader.toCsv(file);
+        }
+        if (ExcelReader.isOldExcel(file)) {
+            throw new ValidationException("This is an old Excel file (.xls), or one with a "
+                    + "password. In Excel choose Save As and the type \"Excel Workbook "
+                    + "(.xlsx)\".");
         }
         if (file.length >= 2 && ((file[0] == (byte) 0xFF && file[1] == (byte) 0xFE)
                 || (file[0] == (byte) 0xFE && file[1] == (byte) 0xFF))) {
@@ -50,7 +54,7 @@ public final class CsvReader {
             text = new String(file, Charset.forName("windows-1252"));
         }
         if (text.indexOf('\0') >= 0) {
-            throw new ValidationException("This is not a CSV file.");
+            throw new ValidationException("This is not an Excel or CSV file.");
         }
         return withoutMarker(text);
     }

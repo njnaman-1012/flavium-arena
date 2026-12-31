@@ -85,6 +85,7 @@ public abstract class BaseActivity extends AppCompatActivity implements Cloud.Ob
     /** The file that is waiting for the person to choose where to save it. */
     private ExportFile pendingExport;
     private ActivityResultLauncher<String> saveCsv;
+    private ActivityResultLauncher<String> saveExcel;
     private ActivityResultLauncher<String> savePdf;
 
     /** Makes one download. The export service only hands out what this user may see. */
@@ -100,6 +101,9 @@ public abstract class BaseActivity extends AppCompatActivity implements Cloud.Ob
         // needs no storage permission.
         saveCsv = registerForActivityResult(
                 new ActivityResultContracts.CreateDocument(ExportFile.TYPE_CSV), this::saveExport);
+        saveExcel = registerForActivityResult(
+                new ActivityResultContracts.CreateDocument(ExportFile.TYPE_EXCEL),
+                this::saveExport);
         savePdf = registerForActivityResult(
                 new ActivityResultContracts.CreateDocument(ExportFile.TYPE_PDF), this::saveExport);
         repo = RepositoryProvider.get(this);
@@ -294,7 +298,7 @@ public abstract class BaseActivity extends AppCompatActivity implements Cloud.Ob
     }
 
     /**
-     * The import screen that belongs to this screen, or null. It gets an "Import CSV"
+     * The import screen that belongs to this screen, or null. It gets an "Import from Excel"
      * button in the title bar, for Faculty and Core only.
      */
     protected Intent importScreen() {
@@ -305,7 +309,7 @@ public abstract class BaseActivity extends AppCompatActivity implements Cloud.Ob
     public boolean onCreateOptionsMenu(Menu menu) {
         if (!databaseFailed && importScreen() != null
                 && AccessControl.canImportCsv(currentUser)) {
-            menu.add(Menu.NONE, MENU_IMPORT, Menu.NONE, "Import CSV")
+            menu.add(Menu.NONE, MENU_IMPORT, Menu.NONE, "Import from Excel")
                     .setIcon(R.drawable.ic_upload)
                     .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         }
@@ -351,7 +355,8 @@ public abstract class BaseActivity extends AppCompatActivity implements Cloud.Ob
         runBusy("Preparing the file...", () -> download.build(exports), file -> {
             pendingExport = file;
             try {
-                (file.isPdf() ? savePdf : saveCsv).launch(file.fileName);
+                (file.isPdf() ? savePdf : ExportFile.TYPE_EXCEL.equals(file.mimeType)
+                        ? saveExcel : saveCsv).launch(file.fileName);
             } catch (ActivityNotFoundException e) {
                 pendingExport = null;
                 showMessage("This device has no app for choosing where to save a file.");

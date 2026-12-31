@@ -17,6 +17,7 @@ import in.flavium.arena.data.DevData;
 import in.flavium.arena.data.PermissionDeniedException;
 import in.flavium.arena.data.SqliteArenaRepository;
 import in.flavium.arena.export.ExportService;
+import in.flavium.arena.imports.CsvReader;
 import in.flavium.arena.imports.ImportReport;
 import in.flavium.arena.imports.ImportReport.State;
 import in.flavium.arena.model.Branch;
@@ -480,10 +481,23 @@ public class ImportInstrumentedTest {
     @Test
     public void theTemplatesHaveExactlyTheHeadingsTheImportExpects() {
         ExportService exports = new ExportService(repo, core);
-        assertEquals("\uFEFF" + REG.replace("\n", "\r\n")
-                .replace("Academic year", "Academic year (optional)"),
-                exports.registrationTemplate().text());
-        assertEquals("\uFEFF" + FIX.replace("\n", "\r\n"), exports.fixtureTemplate().text());
+        assertEquals("Registrations_Template.xlsx", exports.registrationTemplate().fileName);
+        assertEquals(CsvReader.parse(REG.replace("Academic year", "Academic year (optional)")),
+                CsvReader.parse(CsvReader.decode(exports.registrationTemplate().content)));
+        assertEquals(CsvReader.parse(FIX),
+                CsvReader.parse(CsvReader.decode(exports.fixtureTemplate().content)));
+    }
+
+    @Test
+    public void anExcelWorkbookIsImportedLikeACsvFile() {
+        byte[] workbook = in.flavium.arena.export.ExcelWriter.write("Teams", CsvReader.parse(REG
+                + "Football,Men's 7-a-side,ME,2,,,A & B,9816008923," + SEVEN + "\n"));
+        ImportReport report = repo.importRegistrations(core, CsvReader.decode(workbook), true,
+                true);
+        assertTrue(report.rows.get(0).messages.toString(), report.saved);
+        Registration team = registration(sevens, "Mechanical Engineering \u2014 Year 2");
+        assertEquals("A & B", team.contactName);
+        assertEquals("9816008923", team.contactPhone);
     }
 
     @Test

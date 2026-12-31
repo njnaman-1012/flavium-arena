@@ -55,10 +55,12 @@ public class CsvImportTest {
         assertEquals("Sport,Zoë", CsvReader.decode(utf8));
         byte[] windows = "Men\u2019s,Zoë".getBytes(Charset.forName("windows-1252"));
         assertEquals("Men\u2019s,Zoë", CsvReader.decode(windows));
-        refused("Excel workbook", () -> CsvReader.decode(new byte[]{'P', 'K', 3, 4}));
+        refused("zip file, not an Excel", () -> CsvReader.decode(new byte[]{'P', 'K', 3, 4}));
+        refused("old Excel file", () -> CsvReader.decode(
+                new byte[]{(byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0}));
         refused("larger than 2 MB", () ->
                 CsvReader.decode(new byte[CsvReader.MAX_BYTES + 1]));
-        refused("not a CSV", () -> CsvReader.decode(new byte[]{'a', 0, 'b'}));
+        refused("not an Excel or CSV", () -> CsvReader.decode(new byte[]{'a', 0, 'b'}));
     }
 
     @Test

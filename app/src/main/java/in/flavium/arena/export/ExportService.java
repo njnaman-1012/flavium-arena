@@ -313,7 +313,9 @@ public final class ExportService {
     }
 
     private static ExportFile template(String name, String[] columns) {
-        return ExportFile.csv(name, new Csv().row((Object[]) columns));
+        return new ExportFile(name + ".xlsx", ExportFile.TYPE_EXCEL, ExcelWriter.write(
+                name.replace('_', ' '), java.util.Collections.singletonList(
+                        java.util.Arrays.asList(columns))));
     }
 
     /** A readable festival report as a PDF: the medal table and every medal. */

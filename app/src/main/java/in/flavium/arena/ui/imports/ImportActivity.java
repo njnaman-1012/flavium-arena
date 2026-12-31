@@ -29,7 +29,7 @@ import in.flavium.arena.ui.common.BaseActivity;
 import in.flavium.arena.ui.common.RowAdapter;
 
 /**
- * Registrations or fixtures from a CSV file, for Faculty and Core. The file is checked
+ * Registrations or fixtures from an Excel or CSV file, for Faculty and Core. The file is checked
  * completely first and every row is shown with what will happen to it; only a file
  * without errors can be imported. The checking and saving is done by the repository.
  */
@@ -38,11 +38,11 @@ public class ImportActivity extends BaseActivity {
     private static final String EXTRA_FIXTURES = "fixtures";
 
     private boolean fixtures;
-    /** The text of the chosen file, or null before one was chosen. */
+    /** The chosen file as CSV text, or null before one was chosen. */
     private String csv;
     private RowAdapter adapter;
 
-    // OpenDocument with any type: phones disagree about the type of a CSV file.
+    // OpenDocument with any type: phones disagree about the type of such files.
     private final ActivityResultLauncher<String[]> chooseFile = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(), this::onFileChosen);
 
@@ -94,7 +94,7 @@ public class ImportActivity extends BaseActivity {
         if (AccessControl.canImportCsv(currentUser)) {
             return false;
         }
-        toast("Only Faculty and Core can import a CSV file.");
+        toast("Only Faculty and Core can import a file.");
         finish();
         return true;
     }
@@ -102,7 +102,7 @@ public class ImportActivity extends BaseActivity {
     private static String registrationHelp() {
         return "1. Download the template and open it in Excel or Google Sheets.\n"
                 + "2. Fill in one row for each team or participant.\n"
-                + "3. Save it as CSV UTF-8 and choose it here. You see a preview before "
+                + "3. Save it and choose it here (.xlsx or .csv). You see a preview before "
                 + "anything is saved.\n\n"
                 + "Sport, Category and Branch code must already exist in the app.\n"
                 + "Academic year: leave it empty when the branch name has the year in it, "
@@ -117,7 +117,7 @@ public class ImportActivity extends BaseActivity {
     private static String fixtureHelp() {
         return "1. Download the template and open it in Excel or Google Sheets.\n"
                 + "2. Fill in one row for each fixture.\n"
-                + "3. Save it as CSV UTF-8 and choose it here. You see a preview before "
+                + "3. Save it and choose it here (.xlsx or .csv). You see a preview before "
                 + "anything is saved.\n\n"
                 + "Both sides must be approved registrations of the category.\n"
                 + "Date: 2027-01-31 or 31-01-2027, the day before the month. Write TBD "

@@ -34,7 +34,7 @@ Firebase is planned as the next stage (see [Not built yet](#not-built-yet)).
   knockout, or the placings of a final.
 - **Medal table** by branch: gold, silver, bronze and total. There are no medal points.
 - **Downloads**: CSV and PDF reports that contain only what the person may see.
-- **CSV import** of registrations and fixtures for Faculty and Core, with a template to
+- **Excel and CSV import** of registrations and fixtures for Faculty and Core, with a template to
   fill in and a preview before anything is saved (see [CSV import](#csv-import)).
 - **Cricket**: a fixture can carry a CricHeroes link that opens in the browser. Scores
   are not copied from CricHeroes.
@@ -50,7 +50,7 @@ app/src/main/java/in/flavium/arena/
               (MatchSummary, EventSummary). No Android, no database.
   data/       Everything that touches the database (see below)
   export/     CSV and PDF downloads
-  imports/    Reading a CSV file: cells, headings, dates and times, and the report of an
+  imports/    Reading an Excel or CSV file: cells, headings, dates and times, and the report of an
               import. Pure Java; the saving is done by data/ImportStore.
   sync/       Sharing data between devices: change capture, the engine that sends and
               applies changes, and the interface a server has to offer. No server is
@@ -182,11 +182,11 @@ All of these rules are in `auth/AccessControl.java`.
 
 ## CSV import
 
-**More > Import registrations (CSV)** and **Import fixtures (CSV)**, or the import button
+**More > Import registrations (Excel)** and **Import fixtures (Excel)**, or the import button
 in the title bar of a list of registrations or fixtures. Faculty and Core only.
 
-1. **Download template**, fill it in with Excel or Google Sheets, save it as CSV UTF-8.
-2. **Choose CSV file.** The whole file is checked and every row is shown as new, skipped
+1. **Download template**, fill it in with Excel or Google Sheets, and save it.
+2. **Choose Excel or CSV file.** Of an `.xlsx` file the first sheet is read. The whole file is checked and every row is shown as new, skipped
    or wrong, with its Excel row number. Nothing is saved yet.
 3. **Import.** For registrations choose *Keep as pending* or *Approve all* first. While
    any row is wrong the file cannot be imported.
@@ -322,7 +322,7 @@ against a temporary database and lists each check. Release builds do not contain
 | Standings and medals | `StandingsCalculatorTest`, `MedalsTest`, `MedalsInstrumentedTest` |
 | Sport catalogue | `RulesTest`, `SportCatalogueInstrumentedTest`, `LiveLinkTest` |
 | Downloads | `CsvTest`, `ExportInstrumentedTest` |
-| CSV import | `CsvImportTest`, `ImportInstrumentedTest` |
+| CSV import | `CsvImportTest`, `ExcelImportTest`, `ImportInstrumentedTest` |
 | Database upgrades | `DatabaseUpgradeInstrumentedTest` |
 | Sharing between devices | `SyncInstrumentedTest` (two databases, stand-in server), `PublicViewTest`, `FirestoreEmulatorInstrumentedTest` (Firebase Local Emulator Suite) |
 

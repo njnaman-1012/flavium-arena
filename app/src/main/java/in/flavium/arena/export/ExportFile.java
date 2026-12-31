@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 public class ExportFile {
 
     public static final String TYPE_CSV = "text/csv";
+    public static final String TYPE_EXCEL =
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     public static final String TYPE_PDF = "application/pdf";
 
     public final String fileName;

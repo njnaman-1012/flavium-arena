@@ -70,7 +70,7 @@ final class ImportStore extends Store {
                              String[] columns, boolean save, String status, RowImport each) {
         User actor = repo.trusted(actorArg);
         AccessControl.require(AccessControl.canImportCsv(actor), actor,
-                "import a CSV file");
+                "import a file");
         ImportTable table = new ImportTable(csv, columns);
 
         Run run = new Run();

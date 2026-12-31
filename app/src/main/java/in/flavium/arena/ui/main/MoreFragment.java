@@ -95,9 +95,9 @@ public class MoreFragment extends BaseFragment {
                         () -> open(SportsActivity.class));
             }
             if (AccessControl.canImportCsv(user())) {
-                addRow(R.drawable.ic_upload, "Import registrations (CSV)", "", false,
+                addRow(R.drawable.ic_upload, "Import registrations (Excel)", "", false,
                         () -> startActivity(ImportActivity.open(requireContext(), false)));
-                addRow(R.drawable.ic_upload, "Import fixtures (CSV)", "", false,
+                addRow(R.drawable.ic_upload, "Import fixtures (Excel)", "", false,
                         () -> startActivity(ImportActivity.open(requireContext(), true)));
             }
             if (AccessControl.canViewAccounts(user())) {
