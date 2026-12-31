@@ -1,3 +1,12 @@
 <resources>
     <string name="app_name">Flavium Arena</string>
+
+    <!-- About screen -->
+    <string name="about_description">The official app for following and running the Flavium sports festival: fixtures, live scores, standings and medals.</string>
+    <string name="developer_name">Naman Jain</string>
+    <string name="developer_initials">NJ</string>
+    <string name="developer_role">Designer and developer</string>
+    <string name="developer_email">naman.jain1012@gmail.com</string>
+    <string name="developer_link">https://www.linkedin.com/in/jain-naman10</string>
+    <string name="developer_link_label">linkedin.com/in/jain-naman10</string>
 </resources>

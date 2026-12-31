@@ -150,11 +150,8 @@ public class MoreFragment extends BaseFragment {
         }
         addRow(R.drawable.ic_slides, "Onboarding", "", false,
                 () -> open(OnboardingActivity.class));
-        addRow(R.drawable.ic_info, "About", "", false, () -> main().showDialog(
-                "Flavium Arena " + versionName() + "\nSports, fixtures, live scores, points "
-                        + "tables and medals for the Flavium festival, kept up to date on "
-                        + "every device.",
-                R.drawable.app_logo, false, "OK", null, null));
+        addRow(R.drawable.ic_info, "About", "", false,
+                () -> open(AboutActivity.class));
         if (user() != null) {
             addRow(R.drawable.ic_edit, "Change my password", "", false,
                     () -> main().showChangePasswordDialog());

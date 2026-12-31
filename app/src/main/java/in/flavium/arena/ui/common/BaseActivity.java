@@ -510,12 +510,6 @@ public abstract class BaseActivity extends AppCompatActivity implements Cloud.Ob
         ivIcon.setImageResource(icon);
         ivIcon.setBackgroundResource(danger
                 ? R.drawable.bg_circle_danger : R.drawable.bg_circle_primary);
-        if (icon == R.drawable.app_logo) {
-            // The logo keeps its own colours and fills the space, without the circle.
-            ivIcon.setBackground(null);
-            ivIcon.setImageTintList(null);
-            ivIcon.setPadding(0, 0, 0, 0);
-        }
         tvMessage.setText(message);
         btnPositive.setText(positiveText);
         show(btnNegative, negativeText != null);

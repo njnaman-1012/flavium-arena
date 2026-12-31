@@ -55,6 +55,7 @@
             android:name=".ui.imports.ImportActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <activity android:name=".ui.admin.UsersActivity" />
+        <activity android:name=".ui.main.AboutActivity" />
     </application>
 
 </manifest>
