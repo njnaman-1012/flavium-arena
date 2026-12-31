@@ -582,6 +582,12 @@ public class SqliteArenaRepository implements ArenaRepository {
     }
 
     @Override
+    public void saveTieBreak(User actorArg, String matchId, int expectedVersion, Integer sideA,
+            Integer sideB) {
+        matches.saveTieBreak(actorArg, matchId, expectedVersion, sideA, sideB);
+    }
+
+    @Override
     public List<MatchPeriod> getPeriods(String matchId) {
         return matches.getPeriods(matchId);
     }

@@ -97,6 +97,8 @@ public final class Cloud {
     private boolean syncQueued;
     /** Set when the account was signed in on another device; the next screen logs out. */
     private volatile boolean sessionTakenOver;
+    /** The server's session record is known to name this device, so it accepts changes. */
+    private volatile boolean sessionConfirmed;
     /** Whether the phone has a network at all. Firebase itself retries quietly. */
     private volatile boolean online = true;
     /** Failed exchanges in a row; the next attempt waits longer each time. */
@@ -455,6 +457,7 @@ public final class Cloud {
             syncing = true;
             notifyStatus();
             try {
+                confirmSession();
                 succeeded = engine.sync();
             } catch (RuntimeException e) {
                 // Shown on the status line ("Sync temporarily unavailable"), retried below.
@@ -476,8 +479,36 @@ public final class Cloud {
         });
     }
 
+    /**
+     * Waits. Before anything is sent: the server refuses every change while the session
+     * record is missing, and a refused change is given up. Asked once, then followed by
+     * the listener.
+     */
+    private void confirmSession() {
+        if (auth.getCurrentUser() != null && !sessionConfirmed && engine.pendingCount() > 0) {
+            try {
+                keepSession();
+            } catch (RemoteStore.Unavailable e) {
+                throw e; // no connection: nothing can be sent now, so try again later
+            } catch (ArenaException e) {
+                // For example an account that was deactivated: the exchange decides.
+                Log.w(TAG, "Session could not be confirmed: " + e.getMessage());
+            }
+        }
+    }
+
+    /** Waits. Puts this device's session record back if it is missing. */
+    private void keepSession() {
+        FirebaseUser user = auth.getCurrentUser();
+        if (user != null) {
+            sessionConfirmed = await(SessionRecord.keep(firestore, sessionDoc(user.getUid()),
+                    engine.deviceId()));
+        }
+    }
+
     private void startListening() {
         stopListening();
+        sessionConfirmed = false;
         rowListener = store.listen(engine.cursor(), new FirestoreRemoteStore.ChangeSink() {
             @Override
             public void onChanges(final List<Change> changes) {
@@ -507,11 +538,26 @@ public final class Cloud {
         if (user != null) {
             final long device = engine.deviceId();
             sessionListener = sessionDoc(user.getUid()).addSnapshotListener((snapshot, error) -> {
-                if (snapshot != null && snapshot.exists() && snapshot.getLong("dev") != null
-                        && snapshot.getLong("dev") != device) {
+                if (snapshot == null) {
+                    return;
+                }
+                if (SessionRecord.names(snapshot, device)) {
+                    sessionConfirmed = true;
+                } else if (snapshot.exists() && snapshot.getLong("dev") != null) {
                     // The account signed in on another device.
+                    sessionConfirmed = false;
                     sessionTakenOver = true;
                     notifyObservers();
+                } else if (!snapshot.getMetadata().isFromCache()) {
+                    // The record is gone although this device is signed in.
+                    sessionConfirmed = false;
+                    worker.execute(() -> {
+                        try {
+                            keepSession();
+                        } catch (RuntimeException e) {
+                            Log.w(TAG, "Session could not be restored: " + e.getMessage());
+                        }
+                    });
                 }
             });
         }
@@ -762,13 +808,17 @@ public final class Cloud {
                 // What this account saved here goes out under its own name first; the
                 // next account on this device could not send it.
                 try {
+                    confirmSession();
                     engine.sync();
                 } catch (RuntimeException e) {
                     Log.w(TAG, "Last synchronisation before signing out failed", e);
                 }
                 try {
-                    await(sessionDoc(user.getUid()).delete());
-                } catch (ArenaException e) {
+                    // Only this device's own record: after a takeover it belongs to the
+                    // new device, which could not save anything without it.
+                    await(SessionRecord.release(firestore, sessionDoc(user.getUid()),
+                            engine.deviceId()));
+                } catch (RuntimeException e) {
                     Log.w(TAG, "Session could not be freed: " + e.getMessage());
                 }
             }

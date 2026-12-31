@@ -58,6 +58,14 @@ final class CategoryStore extends Store {
 
         String name = clean(category.name);
         String deadline = clean(category.deadline);
+        Category stored = category.id == null ? null : getCategory(category.id);
+        if (category.id != null) {
+            if (stored == null) {
+                throw new ValidationException("This category no longer exists.");
+            }
+            // A category stays in its sport: its rules, teams and fixtures belong there.
+            category.sportId = stored.sportId;
+        }
         Sport sport = repo.getSport(category.sportId);
         if (sport == null) {
             throw new ValidationException("The sport of this category no longer exists.");
@@ -66,7 +74,6 @@ final class CategoryStore extends Store {
         // When rules are given, they are checked against the sport's template and the
         // classic columns (type, team size, format, points, engine) are worked out
         // from them. A category saved without rules keeps the values it was given.
-        Category stored = category.id == null ? null : getCategory(category.id);
         String rulesText = clean(category.rules);
         if (!rulesText.isEmpty()) {
             SportTemplate template = repo.templateOf(sport);
@@ -88,14 +95,19 @@ final class CategoryStore extends Store {
 
         // Once matches of the category have started, its rules are locked. Faculty can
         // still change them, and that change is written to the administrative log.
-        boolean rulesChanged = stored != null && !rulesText.equals(stored.rules);
-        if (rulesChanged && hasStartedMatches(category.id)) {
-            if (!AccessControl.isFaculty(actor)) {
-                throw new ValidationException("The rules of this category are locked because "
-                        + "its matches have started. Only Faculty can change them now.");
+        boolean started = stored != null && hasStartedMatches(category.id);
+        boolean lockedRulesChanged = started && !rulesText.equals(stored.rules);
+        if (lockedRulesChanged && !AccessControl.isFaculty(actor)) {
+            throw new ValidationException("The rules of this category are locked because "
+                    + "its matches have started. Only Faculty can change them now.");
+        }
+        if (started && !rulesText.isEmpty()) {
+            // Results already recorded in one way of scoring are not reinterpreted in
+            // another, unless Faculty changes the very answer that decides it.
+            SportTemplate template = repo.templateOf(sport);
+            if (template.engineFor(RuleSet.parse(stored.rules)).equals(category.engine)) {
+                category.engine = stored.engine;
             }
-            repo.audit(actor, "RULES_CHANGED", "Rules of \"" + name + "\" changed after its "
-                    + "matches had started");
         }
         if (name.isEmpty()) {
             throw new ValidationException("Category name is required.");
@@ -143,11 +155,22 @@ final class CategoryStore extends Store {
         cv.put("pts_loss", category.ptsLoss);
         cv.put("engine", category.engine);
         cv.put("rules", rulesText);
-        if (isNew) {
-            cv.put("id", id);
-            db.insertOrThrow("categories", null, cv);
-        } else if (db.update("categories", cv, "id = ?", new String[]{id}) == 0) {
-            throw new ValidationException("This category no longer exists.");
+        // The change and its line in the log are saved together, or not at all.
+        db.beginTransaction();
+        try {
+            if (isNew) {
+                cv.put("id", id);
+                db.insertOrThrow("categories", null, cv);
+            } else if (db.update("categories", cv, "id = ?", new String[]{id}) == 0) {
+                throw new ValidationException("This category no longer exists.");
+            }
+            if (lockedRulesChanged) {
+                repo.audit(actor, "RULES_CHANGED", "Rules of \"" + name + "\" changed after "
+                        + "its matches had started");
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
         }
         return id;
     }

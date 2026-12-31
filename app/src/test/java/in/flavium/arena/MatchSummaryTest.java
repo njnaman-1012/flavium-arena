@@ -85,6 +85,27 @@ public class MatchSummaryTest {
     }
 
     @Test
+    public void aLevelMatchNamesTheWinnerOfTheSuperOverOrTieBreak() {
+        Match m = teamMatch();
+        m.status = Match.STATUS_COMPLETED;
+        m.scoreA = 80;
+        m.scoreB = 80;
+        m.penA = 8;
+        m.penB = 12;
+        assertEquals("Scores level. ME Y3 won the super over (8 - 12)", MatchSummary.cricket(m,
+                Arrays.asList(innings("A", 80, 5), innings("B", 80, 6)),
+                rules(RuleSet.TEAM_MIN, "11")));
+        m.scoreA = 1;
+        m.scoreB = 1;
+        m.penA = 1;
+        m.penB = 0;
+        assertEquals("Draw. CE Y3 won the tie-break", MatchSummary.result(m));
+        m.penA = null;
+        m.penB = null;
+        assertEquals("Draw", MatchSummary.result(m));
+    }
+
+    @Test
     public void cricketResultIsByRunsOrByWickets() {
         Match m = teamMatch();
         m.status = Match.STATUS_COMPLETED;

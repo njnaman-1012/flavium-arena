@@ -20,6 +20,7 @@ import in.flavium.arena.data.DevData;
 import in.flavium.arena.data.PermissionDeniedException;
 import in.flavium.arena.data.SqliteArenaRepository;
 import in.flavium.arena.data.ValidationException;
+import in.flavium.arena.model.AdminAudit;
 import in.flavium.arena.model.Branch;
 import in.flavium.arena.model.Category;
 import in.flavium.arena.model.Match;
@@ -342,6 +343,10 @@ public class ScoringInstrumentedTest {
         refused(ValidationException.class, () ->
                 repo.addEvent(asoo, id, 5, "A", "Goal", "Someone"));
 
+        // Item 6: entering a score does not start the match; its status does.
+        refused(ValidationException.class, () -> repo.updateScore(asoo, id, match(id).version,
+                1, 0, "", Match.STATUS_LIVE, 1, null, null));
+        status(id, Match.STATUS_LIVE);
         repo.updateScore(asoo, id, match(id).version, 1, 0, "", Match.STATUS_LIVE, 1, null, null);
         assertEquals(1, match(id).currentPeriod);
         repo.addEvent(asoo, id, 12, "A", "Goal", "Arjun");
@@ -444,12 +449,185 @@ public class ScoringInstrumentedTest {
         String id = fixture(c, entry(c, 0, "Player A"), entry(c, 1, "Player B"));
 
         refused(ValidationException.class, () -> repo.updateScore(asoo, id, match(id).version,
+                1, 0, "", Match.STATUS_COMPLETED));   // not live yet
+        status(id, Match.STATUS_LIVE);
+        refused(ValidationException.class, () -> repo.updateScore(asoo, id, match(id).version,
                 3, 1, "", Match.STATUS_COMPLETED));
         repo.updateScore(asoo, id, match(id).version, 1, 1, "", Match.STATUS_COMPLETED);
         assertEquals(0, match(id).winnerSide());
         repo.updateScore(asoo, id, match(id).version, 0, 1, "", Match.STATUS_COMPLETED);
         assertEquals(2, match(id).winnerSide());
         assertNull(match(id).penA);
+    }
+
+    // ----- Items 1 to 3: categories and accounts -----
+
+    private int rulesChangedLines() {
+        int lines = 0;
+        for (AdminAudit line : repo.getAdminAudit(faculty)) {
+            if ("RULES_CHANGED".equals(line.action)) {
+                lines++;
+            }
+        }
+        return lines;
+    }
+
+    @Test
+    public void anEditedCategoryStaysInItsSport() {
+        Category football = category("football", "Stay League");
+        String cricketId = sport("Cricket").id;
+        Category edited = repo.getCategory(football.id);
+        edited.sportId = cricketId;
+        edited.name = "Stay League 2";
+        repo.saveCategory(core, edited);
+        Category saved = repo.getCategory(football.id);
+        assertEquals("Stay League 2", saved.name);
+        assertEquals(football.sportId, saved.sportId);
+        assertEquals(SportTemplate.ENGINE_SCORE, saved.engine);
+
+        Category missing = repo.getCategory(football.id);
+        missing.id = "no-such-category";
+        refused(ValidationException.class, () -> repo.saveCategory(core, missing));
+    }
+
+    @Test
+    public void aRulesChangeIsLoggedOnlyWhenItIsSaved() {
+        Category c = category("football", "Log League");
+        String id = fixture(c, entry(c, 0, null), entry(c, 1, null));
+        status(id, Match.STATUS_LIVE);
+        int before = rulesChangedLines();
+        RuleSet rules = RuleSet.parse(c.rules);
+        rules.put("periods", "4".equals(rules.get("periods", "")) ? "2" : "4");
+
+        // Refused for a wrong deadline: nothing changed, so nothing is logged.
+        Category wrong = repo.getCategory(c.id);
+        wrong.rules = rules.toText();
+        wrong.deadline = "not a date";
+        refused(ValidationException.class, () -> repo.saveCategory(faculty, wrong));
+        assertEquals(before, rulesChangedLines());
+        assertEquals(c.rules, repo.getCategory(c.id).rules);
+
+        // A Core may not change them now; Faculty may, and that is logged once.
+        Category right = repo.getCategory(c.id);
+        right.rules = rules.toText();
+        refused(ValidationException.class, () -> repo.saveCategory(core, right));
+        assertEquals(before, rulesChangedLines());
+        repo.saveCategory(faculty, right);
+        assertEquals(before + 1, rulesChangedLines());
+    }
+
+    @Test
+    public void anAccountThatRecordedAMatchEventCannotBeDeleted() {
+        Category c = category("football", "Event League");
+        String id = fixture(c, entry(c, 0, null), entry(c, 1, null));
+        status(id, Match.STATUS_LIVE);
+        String helperId = repo.createUser(faculty, "Second Core", "core3@flavium.test",
+                PASSWORD, Role.CORE, null);
+        User second = repo.login("core3@flavium.test", PASSWORD, Role.CORE);
+        repo.addEvent(second, id, 5, "A", "Goal", "Someone");
+        // Only the event names this account, not the score history.
+        helper.getWritableDatabase().delete("score_audit", "changed_by = ?",
+                new String[]{helperId});
+        refused(ValidationException.class, () -> repo.deleteUser(faculty, helperId));
+        assertNotNull(repo.getUser(helperId));
+        repo.setUserActive(faculty, helperId, false);
+        assertFalse(repo.getUser(helperId).active);
+        // The event was the only thing in the way.
+        helper.getWritableDatabase().delete("match_events", "created_by = ?",
+                new String[]{helperId});
+        repo.deleteUser(faculty, helperId);
+        assertNull(repo.getUser(helperId));
+    }
+
+    // ----- Items 6 and 7: the steps of a match, official results, level knockouts -----
+
+    @Test
+    public void aMatchFollowsItsStepsAndAnOfficialResultCannotBeDeleted() {
+        Category c = category("football", "Steps League");
+        String id = fixture(c, entry(c, 0, null), entry(c, 1, null));
+        refused(ValidationException.class, () -> status(id, Match.STATUS_PAUSED));
+        refused(ValidationException.class, () -> status(id, Match.STATUS_COMPLETED));
+        status(id, Match.STATUS_POSTPONED);
+        status(id, Match.STATUS_UPCOMING);
+        status(id, Match.STATUS_LIVE);
+        status(id, Match.STATUS_UPCOMING);      // started by mistake, nothing scored yet
+        status(id, Match.STATUS_LIVE);
+        repo.updateScore(asoo, id, match(id).version, 2, 1, "", Match.STATUS_LIVE);
+        refused(ValidationException.class, () -> status(id, Match.STATUS_UPCOMING));
+        status(id, Match.STATUS_PAUSED);
+        refused(ValidationException.class, () -> repo.updateScore(asoo, id, match(id).version,
+                3, 1, "", Match.STATUS_PAUSED));
+        status(id, Match.STATUS_COMPLETED);
+        status(id, Match.STATUS_LIVE);          // completed by mistake
+        status(id, Match.STATUS_COMPLETED);
+
+        repo.finaliseMatch(faculty, id, match(id).version);
+        refused(ValidationException.class, () -> repo.deleteFixture(faculty, id));
+        assertTrue(match(id).isFinal);
+        repo.reopenMatch(faculty, id, match(id).version, "Wrong fixture");
+        repo.deleteFixture(faculty, id);
+        assertNull(match(id));
+    }
+
+    @Test
+    public void aTiedCricketKnockoutIsDecidedByASuperOver() {
+        Category c = category("cricket", "Knockout T10", "format", "Knockout");
+        String id = fixture(c, entry(c, 0, null), entry(c, 1, null));
+        status(id, Match.STATUS_LIVE);
+        repo.saveInnings(asoo, id, match(id).version, 1, "A", 80, 5, 5, 0, 4);
+        refused(ValidationException.class, () ->
+                repo.saveTieBreak(asoo, id, match(id).version, 12, 8));   // still to be played
+        repo.saveInnings(asoo, id, match(id).version, 2, "B", 80, 6, 5, 0, 4);
+        status(id, Match.STATUS_COMPLETED);
+        refused(ValidationException.class, () ->
+                repo.finaliseMatch(faculty, id, match(id).version));
+        refused(ValidationException.class, () ->
+                repo.saveTieBreak(asoo, id, match(id).version, 9, 9));
+        refused(PermissionDeniedException.class, () ->
+                repo.saveTieBreak(null, id, match(id).version, 12, 8));
+        repo.saveTieBreak(asoo, id, match(id).version, 8, 12);
+        assertEquals(2, match(id).winnerSide());
+        assertEquals("The runs of the match stay as they were", Integer.valueOf(80),
+                match(id).scoreB);
+
+        // Corrected innings make the super over meaningless.
+        repo.saveInnings(asoo, id, match(id).version, 2, "B", 79, 6, 5, 0, 4);
+        assertNull(match(id).penA);
+        assertEquals(1, match(id).winnerSide());
+        repo.saveInnings(asoo, id, match(id).version, 2, "B", 80, 6, 5, 0, 4);
+        assertEquals(0, match(id).winnerSide());
+        repo.saveTieBreak(asoo, id, match(id).version, 12, 8);
+        repo.finaliseMatch(faculty, id, match(id).version);
+        assertTrue(match(id).isFinal);
+        assertEquals(1, match(id).winnerSide());
+    }
+
+    @Test
+    public void aDrawnChessKnockoutIsDecidedByATieBreak() {
+        Category c = category("chess", "Knockout Blitz", "participation", "Individual",
+                "format", "Knockout");
+        String id = fixture(c, entry(c, 0, "Player A"), entry(c, 1, "Player B"));
+        status(id, Match.STATUS_LIVE);
+        repo.updateScore(asoo, id, match(id).version, 1, 1, "", Match.STATUS_COMPLETED);
+        refused(ValidationException.class, () ->
+                repo.finaliseMatch(faculty, id, match(id).version));
+        repo.saveTieBreak(asoo, id, match(id).version, 0, 1);
+        assertEquals(2, match(id).winnerSide());
+        // A result that is no longer a draw drops the tie-break.
+        repo.updateScore(asoo, id, match(id).version, 1, 0, "", Match.STATUS_COMPLETED);
+        assertNull(match(id).penA);
+        repo.updateScore(asoo, id, match(id).version, 1, 1, "", Match.STATUS_COMPLETED);
+        repo.saveTieBreak(asoo, id, match(id).version, 0, 1);
+        repo.finaliseMatch(faculty, id, match(id).version);
+        assertTrue(match(id).isFinal);
+
+        // A football match has its own shoot-out.
+        Category football = category("football", "Shoot-out Cup", "format", "Knockout");
+        String other = fixture(football, entry(football, 0, null), entry(football, 1, null));
+        status(other, Match.STATUS_LIVE);
+        repo.updateScore(asoo, other, match(other).version, 1, 1, "", Match.STATUS_LIVE);
+        refused(ValidationException.class, () ->
+                repo.saveTieBreak(asoo, other, match(other).version, 1, 0));
     }
 
     // ----- The development sample match -----

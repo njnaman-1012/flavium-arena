@@ -15,8 +15,11 @@ import in.flavium.arena.model.RuleSet;
 import in.flavium.arena.model.SportTemplate;
 import in.flavium.arena.model.User;
 import in.flavium.arena.scoring.LiveLink;
+import in.flavium.arena.scoring.LiveScore;
+import in.flavium.arena.scoring.MatchSummary;
 import in.flavium.arena.scoring.SetRules;
 import in.flavium.arena.scoring.SetScoring;
+import in.flavium.arena.scoring.StatusRules;
 import in.flavium.arena.scoring.TennisGame;
 import in.flavium.arena.util.DateUtil;
 import java.util.ArrayList;
@@ -230,6 +233,10 @@ final class MatchStore extends Store {
     public void deleteFixture(User actorArg, String id) {
         User actor = repo.actorIn(actorArg, repo.sportOfMatch(id));
         AccessControl.require(AccessControl.canManageFixtures(actor), actor, "delete fixtures");
+        if (requireMatch(id).isFinal) {
+            throw new ValidationException("This result is official, so the fixture cannot be "
+                    + "deleted. Reopen the result with a reason first.");
+        }
         // The score history of the match is removed with it (ON DELETE CASCADE).
         helper.getWritableDatabase().delete("matches", "id = ?", new String[]{id});
     }
@@ -275,6 +282,7 @@ final class MatchStore extends Store {
         if (!Match.isValidStatus(status)) {
             throw new ValidationException("Choose a valid match status.");
         }
+        checkStatusChange(match, status);
         if (Match.STATUS_COMPLETED.equals(status)) {
             checkCanComplete(match);
         }
@@ -282,6 +290,13 @@ final class MatchStore extends Store {
         cv.put("status", status);
         writeMatch(match, expectedVersion, cv, actor, ScoreAudit.ACTION_STATUS,
                 describe(match.scoreA, match.scoreB, status), "");
+    }
+
+    private static void checkStatusChange(Match match, String status) {
+        String problem = StatusRules.problemWith(match.status, status, match.hasScore());
+        if (problem != null) {
+            throw new ValidationException(problem);
+        }
     }
 
     /** A match can be marked completed only when it has a result. */
@@ -302,8 +317,9 @@ final class MatchStore extends Store {
     public void updateScore(User actorArg, String matchId, int expectedVersion,
                             Integer scoreA, Integer scoreB, String note, String status) {
         Match current = requireMatch(matchId);
+        boolean level = LiveScore.keepsShootOut(scoreA, scoreB);
         updateScore(actorArg, matchId, expectedVersion, scoreA, scoreB, note, status,
-                current.currentPeriod, current.penA, current.penB);
+                current.currentPeriod, level ? current.penA : null, level ? current.penB : null);
     }
 
     public void updateScore(User actorArg, String matchId, int expectedVersion,
@@ -327,6 +343,8 @@ final class MatchStore extends Store {
         if (!Match.isValidStatus(status)) {
             throw new ValidationException("Choose a valid match status.");
         }
+        requireScoring(actor, match);
+        checkStatusChange(match, status);
         checkScores(scoreA, scoreB, Match.STATUS_COMPLETED.equals(status));
         if (scoreA != null && (Match.STATUS_UPCOMING.equals(status)
                 || Match.STATUS_POSTPONED.equals(status))) {
@@ -690,6 +708,11 @@ final class MatchStore extends Store {
             ContentValues cv = new ContentValues();
             cv.put("score_a", runsA);
             cv.put("score_b", runsB);
+            // A super over was bowled for the old totals; new totals need a new decision.
+            if (match.penA != null && (match.scoreA != runsA || match.scoreB != runsB)) {
+                cv.putNull("pen_a");
+                cv.putNull("pen_b");
+            }
             writeMatch(match, expectedVersion, cv, actor, ScoreAudit.ACTION_SCORE_UPDATE,
                     "Innings " + number + " (side " + side + "): " + runs + "/" + wickets
                             + " in " + innings.oversText() + " overs; "
@@ -698,6 +721,54 @@ final class MatchStore extends Store {
         } finally {
             db.endTransaction();
         }
+    }
+
+    // ----- Super over and tie-break -----
+
+    /**
+     * Cricket and chess: decides a level match that needs a winner, by the runs of a super
+     * over or the points of a tie-break. Kept where football keeps its shoot-out. Two
+     * nulls remove a decision that was entered by mistake.
+     */
+    public void saveTieBreak(User actorArg, String matchId, int expectedVersion,
+                             Integer sideA, Integer sideB) {
+        User actor = repo.actorIn(actorArg, repo.sportOfMatch(matchId));
+        Match match = requireMatch(matchId);
+        requireScoring(actor, match);
+        boolean cricket = match.usesEngine(SportTemplate.ENGINE_CRICKET);
+        if (!cricket && !match.usesEngine(SportTemplate.ENGINE_RESULT)) {
+            throw new ValidationException("This category has its own way of deciding a level "
+                    + "match. Use the scoring controls shown for it.");
+        }
+        String name = MatchSummary.tieBreakName(match);
+        ContentValues cv = new ContentValues();
+        if (sideA == null && sideB == null) {
+            cv.putNull("pen_a");
+            cv.putNull("pen_b");
+        } else {
+            if (sideA == null || sideB == null || sideA < 0 || sideB < 0) {
+                throw new ValidationException("Enter the " + name + " of both sides, 0 or more.");
+            }
+            if (sideA.equals(sideB)) {
+                throw new ValidationException("The " + name + " needs a winner. If it was level "
+                        + "too, play another one and enter that.");
+            }
+            if (!needsWinner(match)) {
+                throw new ValidationException("A match of this category may end level, so it "
+                        + "has no " + name + ".");
+            }
+            int innings = cricket ? getPeriods(matchId).size() : 2;
+            if (!match.hasScore() || !match.scoreA.equals(match.scoreB) || innings < 2
+                    || innings % 2 != 0) {
+                throw new ValidationException("A " + name + " is only recorded when the match "
+                        + "has been played and is level.");
+            }
+            cv.put("pen_a", sideA);
+            cv.put("pen_b", sideB);
+        }
+        writeMatch(match, expectedVersion, cv, actor, ScoreAudit.ACTION_SCORE_UPDATE,
+                describe(match.scoreA, match.scoreB, match.status) + ", " + name + " "
+                        + (sideA == null ? "removed" : sideA + " - " + sideB), "");
     }
 
     // ----- Match events -----
@@ -862,19 +933,24 @@ final class MatchStore extends Store {
 
     /**
      * A knockout match, and any category whose rules say a match may not end in a draw,
-     * needs a winner. A level score is accepted only with a decisive penalty shoot-out.
+     * needs a winner. A level score is accepted only with a decisive shoot-out, super over
+     * or tie-break.
      */
-    private static void checkHasWinnerIfNeeded(Match match, Integer scoreA, Integer scoreB) {
-        boolean drawForbidden = Category.FORMAT_KNOCKOUT.equals(match.categoryFormat)
+    private static boolean needsWinner(Match match) {
+        return Category.FORMAT_KNOCKOUT.equals(match.categoryFormat)
                 || RuleSet.NO.equals(match.rules().get("allow_draw", ""));
-        if (!drawForbidden || !scoreA.equals(scoreB)) {
+    }
+
+    private static void checkHasWinnerIfNeeded(Match match, Integer scoreA, Integer scoreB) {
+        if (!needsWinner(match) || !scoreA.equals(scoreB)) {
             return;
         }
         if (match.penA != null && match.penB != null && !match.penA.equals(match.penB)) {
             return;
         }
         throw new ValidationException("This match needs a winner, so the final score cannot "
-                + "be a draw. Record the deciding shoot-out or correct the score.");
+                + "be a draw. Record the deciding " + MatchSummary.tieBreakName(match)
+                + " or correct the score.");
     }
 
     /**

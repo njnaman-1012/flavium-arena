@@ -525,6 +525,11 @@
                         style="@style/Arena.Label"
                         android:text="Result" />
 
+                    <TextView
+                        android:id="@+id/tvResultHint"
+                        style="@style/Arena.Body"
+                        android:text="Set the status to Live to enter the result." />
+
                     <Button
                         android:id="@+id/btnWinA"
                         android:layout_width="match_parent"
@@ -543,6 +548,14 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="Side B won" />
+
+                    <Button
+                        android:id="@+id/btnTieBreak"
+                        style="@style/Widget.Arena.Button.Soft"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Enter tie-break"
+                        android:visibility="gone" />
                 </LinearLayout>
 
                 <!-- Cricket engine: innings totals -->
@@ -570,6 +583,14 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="Enter second innings" />
+
+                    <Button
+                        android:id="@+id/btnSuperOver"
+                        style="@style/Widget.Arena.Button.Soft"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Enter super over"
+                        android:visibility="gone" />
                 </LinearLayout>
             </LinearLayout>
 

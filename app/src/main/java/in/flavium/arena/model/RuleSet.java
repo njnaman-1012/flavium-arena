@@ -18,6 +18,9 @@ public class RuleSet {
 
     // Names that the rest of the app understands directly.
     public static final String ENGINE = "engine";
+    /** Athletics and swimming: the kind of event; a throw is measured, a race is timed. */
+    public static final String EVENT_KIND = "event_kind";
+    public static final String KIND_THROW = "Throw";
     public static final String PARTICIPATION = "participation";
     public static final String TEAM_MIN = "team_min";
     public static final String TEAM_MAX = "team_max";

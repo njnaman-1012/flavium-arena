@@ -313,7 +313,43 @@ public class RoundsInstrumentedTest {
         assertTrue(repo.getRounds(c.id).isEmpty());
     }
 
+    @Test
+    public void anEventFollowsItsStepsAndOfficialResultsCannotBeDeleted() {
+        Category c = category("800 m Test", "event_kind", "Track race", "heats", "no");
+        String id = round(c, EventRound.STAGE_FINAL, 0, asoo);
+        String x = repo.addEntry(core, id, athlete(c, 0), 1);
+        refused(ValidationException.class, () -> status(asoo, id, Match.STATUS_PAUSED));
+        refused(ValidationException.class, () -> status(asoo, id, Match.STATUS_COMPLETED));
+        status(asoo, id, Match.STATUS_LIVE);
+        status(asoo, id, Match.STATUS_UPCOMING);   // started by mistake
+        status(asoo, id, Match.STATUS_LIVE);
+        time(asoo, id, x, 130000);
+        refused(ValidationException.class, () -> status(asoo, id, Match.STATUS_UPCOMING));
+        status(asoo, id, Match.STATUS_COMPLETED);
+        repo.finaliseRound(faculty, id, version(id));
+        refused(ValidationException.class, () -> repo.deleteRound(faculty, id));
+        repo.reopenRound(faculty, id, version(id), "Wrong event");
+        repo.deleteRound(faculty, id);
+        assertNull(repo.getRound(id));
+    }
+
     // ----- Throws -----
+
+    /** Item 4: the form keeps only the answers it asks for, so the engine is not among them. */
+    @Test
+    public void aThrowIsMeasuredWhateverTheFormSendsAsEngine() {
+        Category made = category("Discus Test", "event_kind", "Throw");
+        assertEquals(SportTemplate.ENGINE_MEASURED, made.engine);
+        assertEquals(SportTemplate.ENGINE_TIMED,
+                category("200 m Test", "event_kind", "Track race").engine);
+
+        // One saved wrongly by version 1.0 is put right by saving it again.
+        android.content.ContentValues cv = new android.content.ContentValues();
+        cv.put("engine", SportTemplate.ENGINE_TIMED);
+        helper.getWritableDatabase().update("categories", cv, "id = ?", new String[]{made.id});
+        repo.saveCategory(core, repo.getCategory(made.id));
+        assertEquals(SportTemplate.ENGINE_MEASURED, repo.getCategory(made.id).engine);
+    }
 
     @Test
     public void bestValidThrowCountsAndOnlyFinalistsGetExtraAttempts() {

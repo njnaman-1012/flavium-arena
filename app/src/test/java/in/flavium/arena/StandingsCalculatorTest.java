@@ -69,6 +69,26 @@ public class StandingsCalculatorTest {
     }
 
     @Test
+    public void aLevelMatchDecidedByAShootOutIsAWinAndALoss() {
+        Match decided = match("Alpha", "Bravo", 1, 1, true);
+        decided.penA = 3;
+        decided.penB = 4;
+        List<StandingRow> table = StandingsCalculator.calculate(league(), teams,
+                Arrays.asList(decided));
+        assertEquals("Bravo", table.get(0).name);
+        assertEquals(1, table.get(0).won);
+        assertEquals(3, table.get(0).points);
+        assertEquals("The shoot-out adds nothing to the goals", 1, table.get(0).scored);
+        for (StandingRow row : table) {
+            assertEquals(0, row.drawn);
+            if (row.name.equals("Alpha")) {
+                assertEquals(1, row.lost);
+                assertEquals(0, row.points);
+            }
+        }
+    }
+
+    @Test
     public void resultsThatAreNotFinalDoNotCount() {
         List<Match> matches = Arrays.asList(match("Alpha", "Bravo", 5, 0, false));
         List<StandingRow> table = StandingsCalculator.calculate(league(), teams, matches);

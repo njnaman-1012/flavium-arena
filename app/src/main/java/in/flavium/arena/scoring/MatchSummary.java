@@ -3,6 +3,7 @@ package in.flavium.arena.scoring;
 import in.flavium.arena.model.Match;
 import in.flavium.arena.model.MatchPeriod;
 import in.flavium.arena.model.RuleSet;
+import in.flavium.arena.model.SportTemplate;
 
 import java.util.List;
 
@@ -31,14 +32,29 @@ public final class MatchSummary {
                 + (count > 0 ? " of " + count : "");
     }
 
+    /** What decides a level match of this sport. */
+    public static String tieBreakName(Match match) {
+        if (match.usesEngine(SportTemplate.ENGINE_CRICKET)) {
+            return "super over";
+        }
+        return match.usesEngine(SportTemplate.ENGINE_RESULT) ? "tie-break" : "shoot-out";
+    }
+
+    private static boolean isLevel(Match match) {
+        return match.scoreA.equals(match.scoreB);
+    }
+
     /** Win, draw or loss sports (chess): who won, in words. */
     public static String result(Match match) {
         if (!match.hasScore()) {
             return "No result yet";
         }
         int winner = match.winnerSide();
-        return winner == 0 ? "Draw" : (winner == 1 ? match.sideAShort() : match.sideBShort())
-                + " won";
+        if (winner == 0) {
+            return "Draw";
+        }
+        String name = winner == 1 ? match.sideAShort() : match.sideBShort();
+        return isLevel(match) ? "Draw. " + name + " won the tie-break" : name + " won";
     }
 
     /**
@@ -66,6 +82,11 @@ public final class MatchSummary {
         }
         if (second.scoreA < first.scoreA) {
             return battedFirst + " won by " + (first.scoreA - second.scoreA) + " runs";
+        }
+        int winner = match.winnerSide();
+        if (match.hasScore() && isLevel(match) && winner != 0) {
+            return "Scores level. " + (winner == 1 ? match.sideAShort() : match.sideBShort())
+                    + " won the super over (" + match.penA + " - " + match.penB + ")";
         }
         return "Scores level";
     }

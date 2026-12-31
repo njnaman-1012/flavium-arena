@@ -17,6 +17,7 @@ import in.flavium.arena.model.SportTemplate;
 import in.flavium.arena.model.User;
 import in.flavium.arena.scoring.EventRanking;
 import in.flavium.arena.scoring.Measure;
+import in.flavium.arena.scoring.StatusRules;
 import in.flavium.arena.util.DateUtil;
 import java.util.ArrayList;
 import java.util.List;
@@ -210,6 +211,10 @@ final class EventStore extends Store {
         User actor = repo.actorIn(actorArg, repo.sportOfRound(id));
         AccessControl.require(AccessControl.canManageFixtures(actor), actor,
                 "delete heats and finals");
+        if (requireRound(id).isFinal) {
+            throw new ValidationException("These results are official, so the event cannot be "
+                    + "deleted. Reopen the results with a reason first.");
+        }
         // Entrants, attempts and history of the event are removed with it.
         helper.getWritableDatabase().delete("event_rounds", "id = ?", new String[]{id});
     }
@@ -397,6 +402,14 @@ final class EventStore extends Store {
         }
         if (!Match.isValidStatus(status)) {
             throw new ValidationException("Choose a valid status.");
+        }
+        boolean hasResults = false;
+        for (EventEntry e : getEntries(roundId)) {
+            hasResults |= e.timeMs != null || !e.attempts.isEmpty() || !e.hasNormalStatus();
+        }
+        String problem = StatusRules.problemWith(round.status, status, hasResults);
+        if (problem != null) {
+            throw new ValidationException(problem);
         }
         if (Match.STATUS_COMPLETED.equals(status)) {
             // Every entrant needs a result or a reason for not having one.

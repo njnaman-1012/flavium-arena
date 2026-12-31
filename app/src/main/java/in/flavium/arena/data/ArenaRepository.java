@@ -184,6 +184,13 @@ public interface ArenaRepository {
     /** Start, pause, resume, postpone or complete a match without changing its score. */
     void setMatchStatus(User actor, String matchId, int expectedVersion, String status);
 
+    /**
+     * Cricket and chess: the super over or tie-break that decides a level match which
+     * needs a winner. Two nulls remove it.
+     */
+    void saveTieBreak(User actor, String matchId, int expectedVersion, Integer sideA,
+                      Integer sideB);
+
     // ----- Sport-specific scoring -----
 
     /** The sets (or games, frames, pulls) or the innings of a match, in order. */

@@ -77,8 +77,16 @@ public class SportTemplate {
         return rules;
     }
 
-    /** The engine that applies to a set of rules: their own "engine" value, else the template's. */
+    /**
+     * The engine that applies to a set of rules: their own "engine" value, else the
+     * template's. In athletics the kind of event decides, because the form asks for that
+     * and not for the engine: throws are measured, races are timed.
+     */
     public String engineFor(RuleSet rules) {
+        String kind = rules.get(RuleSet.EVENT_KIND, "");
+        if (ENGINE_TIMED.equals(engine) && !kind.isEmpty()) {
+            return RuleSet.KIND_THROW.equals(kind) ? ENGINE_MEASURED : ENGINE_TIMED;
+        }
         String chosen = rules.get(RuleSet.ENGINE, engine);
         for (String known : ENGINES) {
             if (known.equals(chosen)) {

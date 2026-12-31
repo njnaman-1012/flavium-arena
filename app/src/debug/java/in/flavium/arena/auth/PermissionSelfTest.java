@@ -468,6 +468,8 @@ public final class PermissionSelfTest {
             }
         });
         rejected("A stale update is rejected as a conflict", ConflictException.class, () -> {
+            repo.setMatchStatus(core, matchId[0], repo.getMatch(matchId[0]).version,
+                    Match.STATUS_LIVE);
             Match fresh = repo.getMatch(matchId[0]);
             repo.updateScore(core, fresh.id, fresh.version, 1, 0, "", Match.STATUS_LIVE);
             // Second save still uses the old version number, as a second device would.

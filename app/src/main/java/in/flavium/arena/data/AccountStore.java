@@ -405,7 +405,8 @@ final class AccountStore extends Store {
                 || count(db, "score_audit", "changed_by = ?", userId) > 0
                 || count(db, "event_rounds", "assigned_to = ? OR updated_by = ?", userId,
                 userId) > 0
-                || count(db, "event_audit", "changed_by = ?", userId) > 0) {
+                || count(db, "event_audit", "changed_by = ?", userId) > 0
+                || count(db, "match_events", "created_by = ?", userId) > 0) {
             throw new ValidationException(target.name + " appears in match records, so the "
                     + "account cannot be removed. Deactivate it instead.");
         }

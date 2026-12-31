@@ -54,12 +54,14 @@ public final class StandingsCalculator {
             b.scored += match.scoreB;
             b.conceded += match.scoreA;
 
-            if (match.scoreA > match.scoreB) {
+            // A level match that a shoot-out, super over or tie-break decided is a win.
+            int winner = match.winnerSide();
+            if (winner == 1) {
                 a.won++;
                 b.lost++;
                 a.points += category.ptsWin;
                 b.points += category.ptsLoss;
-            } else if (match.scoreA < match.scoreB) {
+            } else if (winner == 2) {
                 b.won++;
                 a.lost++;
                 b.points += category.ptsWin;

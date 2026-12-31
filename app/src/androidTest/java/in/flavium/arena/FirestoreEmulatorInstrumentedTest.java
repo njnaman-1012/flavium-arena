@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import in.flavium.arena.cloud.FirestoreRemoteStore;
+import in.flavium.arena.cloud.SessionRecord;
 import in.flavium.arena.data.ArenaRepository;
 import in.flavium.arena.data.DbHelper;
 import in.flavium.arena.data.DevData;
@@ -1679,6 +1680,42 @@ public class FirestoreEmulatorInstrumentedTest {
             onB.remove();
             Tasks.await(core.firestore.enableNetwork());
         }
+    }
+
+    /** Audit item 5: the old phone's logout after a takeover must not lock the new one out. */
+    @Test
+    public void theOldPhonesLogoutLeavesTheNewPhonesSessionAlone() throws Exception {
+        Device core = join("device-b", DevData.CORE_EMAIL, Role.CORE, null);
+        User coreUser = localUser(core, userId(DevData.CORE_EMAIL), Role.CORE);
+        com.google.firebase.firestore.DocumentReference record =
+                core.firestore.document("festivals/main/sessions/" + core.uid);
+        long newPhone = core.sync.deviceId();
+        long oldPhone = newPhone + 1;
+
+        assertFalse(Tasks.await(SessionRecord.release(core.firestore, record, oldPhone)));
+        assertTrue(Tasks.await(record.get()).exists());
+        Match live = liveMatch(core);
+        core.repo.updateScore(coreUser, live.id, live.version, 6, 1, "", Match.STATUS_LIVE);
+        assertTrue(core.sync.sync());
+        assertTrue(core.sync.takeNotices().isEmpty());
+        a.sync.pull();
+        assertEquals(Integer.valueOf(6), a.repo.getMatch(live.id).scoreA);
+
+        // An old phone with version 1.0 removes the record anyway: the new phone puts it
+        // back before it sends, so its change is accepted.
+        Tasks.await(record.delete());
+        live = liveMatch(core);
+        core.repo.updateScore(coreUser, live.id, live.version, 7, 1, "", Match.STATUS_LIVE);
+        assertTrue(Tasks.await(SessionRecord.keep(core.firestore, record, newPhone)));
+        assertTrue(core.sync.sync());
+        assertTrue(core.sync.takeNotices().isEmpty());
+        a.sync.pull();
+        assertEquals(Integer.valueOf(7), a.repo.getMatch(live.id).scoreA);
+
+        // It never takes the account from another device, and its own logout does free it.
+        assertFalse(Tasks.await(SessionRecord.keep(core.firestore, record, oldPhone)));
+        assertTrue(Tasks.await(SessionRecord.release(core.firestore, record, newPhone)));
+        assertFalse(Tasks.await(record.get()).exists());
     }
 
     @Test

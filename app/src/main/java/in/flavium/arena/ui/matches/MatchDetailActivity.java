@@ -117,7 +117,10 @@ public class MatchDetailActivity extends BaseActivity {
         findViewById(R.id.btnDraw).setOnClickListener(v -> saveResult(1, 1));
         findViewById(R.id.btnWinB).setOnClickListener(v -> saveResult(0, 1));
 
+        findViewById(R.id.btnTieBreak).setOnClickListener(v -> showTieBreakDialog());
+
         // Cricket
+        findViewById(R.id.btnSuperOver).setOnClickListener(v -> showSuperOverDialog());
         findViewById(R.id.btnInnings1).setOnClickListener(v -> showInningsDialog(1));
         findViewById(R.id.btnInnings2).setOnClickListener(v -> showInningsDialog(2));
         findViewById(R.id.btnOpenLive).setOnClickListener(v -> openLiveScore());
@@ -361,10 +364,19 @@ public class MatchDetailActivity extends BaseActivity {
         if (sets) {
             showSetControls();
         } else if (result) {
+            boolean open = canEnterScore();
+            show(findViewById(R.id.tvResultHint), !open);
+            enable(R.id.btnWinA, open);
+            enable(R.id.btnDraw, open);
+            enable(R.id.btnWinB, open);
+            show(findViewById(R.id.btnTieBreak), open && isLevelAndNeedsWinner());
             ((Button) findViewById(R.id.btnWinA)).setText(match.sideAShort() + " won");
             ((Button) findViewById(R.id.btnWinB)).setText(match.sideBShort() + " won");
         } else if (score) {
             showScoreControls();
+        } else if (cricket) {
+            show(findViewById(R.id.btnSuperOver), canEnterScore() && periods.size() >= 2
+                    && isLevelAndNeedsWinner());
         }
     }
 
@@ -429,8 +441,8 @@ public class MatchDetailActivity extends BaseActivity {
         enable(R.id.btnMinusA, live && a > 0);
         enable(R.id.btnMinusB, live && b > 0);
         // Corrections, notes and the shoot-out, while a score may be recorded at all.
-        show(findViewById(R.id.btnScoreDetails), !Match.STATUS_UPCOMING.equals(match.status)
-                && !Match.STATUS_POSTPONED.equals(match.status));
+        show(findViewById(R.id.btnScoreDetails), canEnterScore());
+        spPeriod.setEnabled(canEnterScore());
 
         // The period list: halves or quarters, then extra time and the shoot-out.
         int count = rules.getInt("periods", 0);
@@ -447,6 +459,16 @@ public class MatchDetailActivity extends BaseActivity {
         }
 
         show(findViewById(R.id.btnAddEvent), rules.isYes("track_events"));
+    }
+
+    /** A score is entered during the match, or corrected once it is completed. */
+    private boolean canEnterScore() {
+        return Match.STATUS_LIVE.equals(match.status)
+                || Match.STATUS_COMPLETED.equals(match.status);
+    }
+
+    private boolean isLevelAndNeedsWinner() {
+        return needsWinner() && match.hasScore() && match.scoreA.equals(match.scoreB);
     }
 
     /** A shoot-out is recorded only where a level match has to be settled. */
@@ -603,7 +625,25 @@ public class MatchDetailActivity extends BaseActivity {
                 Match.STATUS_COMPLETED));
     }
 
+    /** A drawn game that needs a winner: who won the tie-break. */
+    private void showTieBreakDialog() {
+        FormDialog dialog = new FormDialog(this, "Tie-break");
+        dialog.choice("Won by", new String[]{match.sideAShort(), match.sideBShort()},
+                match.winnerSide() == 2 ? 1 : 0);
+        dialog.show(v -> change(() -> repo.saveTieBreak(currentUser, matchId, match.version,
+                v.choice == 0 ? 1 : 0, v.choice == 0 ? 0 : 1)));
+    }
+
     // ----- Cricket -----
+
+    private void showSuperOverDialog() {
+        FormDialog dialog = new FormDialog(this, "Super over");
+        dialog.numbers(new String[]{"Runs: " + match.sideAShort(), "Runs: " + match.sideBShort()},
+                match.penA == null || match.penB == null ? null
+                        : new int[]{match.penA, match.penB});
+        dialog.show(v -> change(() -> repo.saveTieBreak(currentUser, matchId, match.version,
+                v.numbers[0], v.numbers[1])));
+    }
 
     private void showInningsDialog(int number) {
         MatchPeriod existing = period(number);
