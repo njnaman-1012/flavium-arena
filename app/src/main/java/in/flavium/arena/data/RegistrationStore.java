@@ -146,36 +146,7 @@ final class RegistrationStore extends Store {
             }
         }
 
-        // Tidy the member list: one name per line, no blanks, no repeats.
-        String members = "";
-        if (category.isTeam()) {
-            List<String> names = new ArrayList<>();
-            for (String part : clean(registration.members).split("[\\n,]")) {
-                String member = part.trim();
-                if (member.isEmpty()) {
-                    continue;
-                }
-                for (String already : names) {
-                    if (already.equalsIgnoreCase(member)) {
-                        throw new ValidationException("\"" + member
-                                + "\" is listed more than once in this team.");
-                    }
-                }
-                names.add(member);
-            }
-            if (names.size() < category.minSize || names.size() > category.maxSize) {
-                throw new ValidationException("This category needs " + category.sizeText()
-                        + " per team. You listed " + names.size() + ".");
-            }
-            StringBuilder sb = new StringBuilder();
-            for (String member : names) {
-                if (sb.length() > 0) {
-                    sb.append("\n");
-                }
-                sb.append(member);
-            }
-            members = sb.toString();
-        }
+        String members = tidyMembers(category, registration.members);
 
         SQLiteDatabase db = helper.getWritableDatabase();
         String id = isNew ? newId() : registration.id;
@@ -186,10 +157,8 @@ final class RegistrationStore extends Store {
                     + "the second team a label such as \"Team B\"."
                     : "\"" + name + "\" is already registered in this category.");
         }
-        if (isNew && !category.deadline.isEmpty()
-                && DateUtil.today().compareTo(category.deadline) > 0) {
-            throw new ValidationException("The registration deadline (" + category.deadline
-                    + ") has passed. Extend the deadline in the category settings first.");
+        if (isNew) {
+            checkDeadline(category);
         }
 
         // Limits of the category. Rejected registrations never count. They are checked
@@ -252,6 +221,51 @@ final class RegistrationStore extends Store {
             db.update("registrations", cv, "id = ?", new String[]{id});
         }
         return id;
+    }
+
+    /**
+     * The member list in the stored form: one name per line, no blanks, no repeats, and
+     * as many names as the category asks for. Empty for an individual category.
+     */
+    static String tidyMembers(Category category, String text) {
+        if (!category.isTeam()) {
+            return "";
+        }
+        List<String> names = new ArrayList<>();
+        for (String part : clean(text).split("[\\n,]")) {
+            String member = part.trim();
+            if (member.isEmpty()) {
+                continue;
+            }
+            for (String already : names) {
+                if (already.equalsIgnoreCase(member)) {
+                    throw new ValidationException("\"" + member
+                            + "\" is listed more than once in this team.");
+                }
+            }
+            names.add(member);
+        }
+        if (names.size() < category.minSize || names.size() > category.maxSize) {
+            throw new ValidationException("This category needs " + category.sizeText()
+                    + " per team. You listed " + names.size() + ".");
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String member : names) {
+            if (sb.length() > 0) {
+                sb.append("\n");
+            }
+            sb.append(member);
+        }
+        return sb.toString();
+    }
+
+    /** A new entry is accepted until the registration deadline of the category. */
+    static void checkDeadline(Category category) {
+        if (!category.deadline.isEmpty()
+                && DateUtil.today().compareTo(category.deadline) > 0) {
+            throw new ValidationException("The registration deadline (" + category.deadline
+                    + ") has passed. Extend the deadline in the category settings first.");
+        }
     }
 
     public void setRegistrationLogo(User actorArg, String id, String logoPath) {

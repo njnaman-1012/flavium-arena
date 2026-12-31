@@ -81,6 +81,7 @@ public abstract class BaseActivity extends AppCompatActivity implements Cloud.Ob
 
     // ----- Downloads -----
     private static final int MENU_DOWNLOAD = 1;
+    private static final int MENU_IMPORT = 2;
     /** The file that is waiting for the person to choose where to save it. */
     private ExportFile pendingExport;
     private ActivityResultLauncher<String> saveCsv;
@@ -292,8 +293,22 @@ public abstract class BaseActivity extends AppCompatActivity implements Cloud.Ob
         return null;
     }
 
+    /**
+     * The import screen that belongs to this screen, or null. It gets an "Import CSV"
+     * button in the title bar, for Faculty and Core only.
+     */
+    protected Intent importScreen() {
+        return null;
+    }
+
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
+        if (!databaseFailed && importScreen() != null
+                && AccessControl.canImportCsv(currentUser)) {
+            menu.add(Menu.NONE, MENU_IMPORT, Menu.NONE, "Import CSV")
+                    .setIcon(R.drawable.ic_upload)
+                    .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        }
         if (!databaseFailed && downloadNames().length > 0) {
             menu.add(Menu.NONE, MENU_DOWNLOAD, Menu.NONE, "Download")
                     .setIcon(R.drawable.ic_download)
@@ -304,6 +319,10 @@ public abstract class BaseActivity extends AppCompatActivity implements Cloud.Ob
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == MENU_IMPORT) {
+            startActivity(importScreen());
+            return true;
+        }
         if (item.getItemId() != MENU_DOWNLOAD) {
             return super.onOptionsItemSelected(item);
         }

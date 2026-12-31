@@ -34,6 +34,8 @@ Firebase is planned as the next stage (see [Not built yet](#not-built-yet)).
   knockout, or the placings of a final.
 - **Medal table** by branch: gold, silver, bronze and total. There are no medal points.
 - **Downloads**: CSV and PDF reports that contain only what the person may see.
+- **CSV import** of registrations and fixtures for Faculty and Core, with a template to
+  fill in and a preview before anything is saved (see [CSV import](#csv-import)).
 - **Cricket**: a fixture can carry a CricHeroes link that opens in the browser. Scores
   are not copied from CricHeroes.
 
@@ -48,6 +50,8 @@ app/src/main/java/in/flavium/arena/
               (MatchSummary, EventSummary). No Android, no database.
   data/       Everything that touches the database (see below)
   export/     CSV and PDF downloads
+  imports/    Reading a CSV file: cells, headings, dates and times, and the report of an
+              import. Pure Java; the saving is done by data/ImportStore.
   sync/       Sharing data between devices: change capture, the engine that sends and
               applies changes, and the interface a server has to offer. No server is
               connected yet (see Not built yet).
@@ -57,6 +61,7 @@ app/src/main/java/in/flavium/arena/
     main/           Home, Discover, Matches and More tabs, onboarding
     auth/           Login and first-Faculty set-up
     admin/          Accounts, settings, reports
+    imports/        CSV import of registrations and fixtures
     sports/         Sports, the template catalogue, categories and their rule form
     registrations/  Teams and participants
     branches/       Branch list and the branch page
@@ -106,6 +111,7 @@ ui  -->  ArenaRepository (interface)  -->  SqliteArenaRepository  -->  SQLite
 | `RegistrationStore` | Registrations: who may see what, category limits, approval |
 | `MatchStore` | Fixtures, live scoring, finalising, score history |
 | `EventStore` | Heats and finals, entrants, times, attempts, positions |
+| `ImportStore` | CSV import: checks a file and saves it completely or not at all |
 | `SessionStore` | Opening, checking and ending login sessions |
 | `DbHelper` | Table definitions and every migration |
 | `Sql` | Reading columns and rows |
@@ -162,6 +168,7 @@ each time, so they cannot disagree with them.
 | Categories | yes | yes | own sports | no | no | view |
 | Registrations | yes | yes | own sports | view | own branch | approved only |
 | Fixtures, heats, finals | yes | yes | own sports | no | no | view |
+| CSV import | yes | yes | no | no | no | no |
 | Scoring | yes | yes | own sports | assigned only | no | no |
 | Make results official | yes | if allowed | own sports | no | no | no |
 | Phone numbers, pending entries | yes | yes | own sports | yes | own branch | no |
@@ -172,6 +179,40 @@ each time, so they cannot disagree with them.
 - "If allowed" refers to two switches on the Faculty settings screen.
 
 All of these rules are in `auth/AccessControl.java`.
+
+## CSV import
+
+**More > Import registrations (CSV)** and **Import fixtures (CSV)**, or the import button
+in the title bar of a list of registrations or fixtures. Faculty and Core only.
+
+1. **Download template**, fill it in with Excel or Google Sheets, save it as CSV UTF-8.
+2. **Choose CSV file.** The whole file is checked and every row is shown as new, skipped
+   or wrong, with its Excel row number. Nothing is saved yet.
+3. **Import.** For registrations choose *Keep as pending* or *Approve all* first. While
+   any row is wrong the file cannot be imported.
+
+| File | Columns |
+|---|---|
+| Registrations | Sport, Category, Branch code, Academic year, Team label, Team or participant, Captain or contact, Contact phone, Members (separated by ;) |
+| Fixtures | Sport, Category, Round, Date, Time, Venue, Branch A code, Team label A, Branch B code, Team label B, Asoo Core email (optional) |
+
+- Sports, categories and branches are looked up, never created.
+- Teams are named after their branch and year, so *Team or participant* is only needed
+  for an individual category.
+- *Team label* in a fixture is the label of the team. If a branch has teams of several
+  years, write the year too: `Year 3` or `Year 3 Team B`. In an individual category it is
+  the participant's name.
+- Dates may be `2027-01-31` or `31-01-2027`. The day always comes before the month.
+- **Duplicates are skipped**, and the stored entry stays as it is. A registration is a
+  duplicate when category, branch, year and label (or participant's name) are the same;
+  a fixture when category, round and both sides are the same, whatever its date.
+- Races and throws have heats and finals, so only their registrations can be imported.
+- A file may have up to 1,000 rows and 2 MB.
+
+Every row is saved with the methods the forms use (`saveRegistration`, `saveFixture`)
+inside one transaction, which a preview takes back. So the rules, permissions and
+sharing between devices are those of manual entry. Each import adds one line to the
+administrative log.
 
 ## Configuration
 
@@ -261,6 +302,7 @@ against a temporary database and lists each check. Release builds do not contain
 | Standings and medals | `StandingsCalculatorTest`, `MedalsTest`, `MedalsInstrumentedTest` |
 | Sport catalogue | `RulesTest`, `SportCatalogueInstrumentedTest`, `LiveLinkTest` |
 | Downloads | `CsvTest`, `ExportInstrumentedTest` |
+| CSV import | `CsvImportTest`, `ImportInstrumentedTest` |
 | Database upgrades | `DatabaseUpgradeInstrumentedTest` |
 | Sharing between devices | `SyncInstrumentedTest` (two databases, stand-in server), `PublicViewTest`, `FirestoreEmulatorInstrumentedTest` (Firebase Local Emulator Suite) |
 

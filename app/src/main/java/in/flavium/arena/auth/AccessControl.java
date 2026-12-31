@@ -124,6 +124,14 @@ public final class AccessControl {
         return managesHere(user);
     }
 
+    /**
+     * Registrations and fixtures from a CSV file. A file can touch every sport, so this
+     * is for Faculty and Core only, not for a Coach.
+     */
+    public static boolean canImportCsv(User user) {
+        return isAdmin(user);
+    }
+
     public static boolean canViewDashboard(User user) {
         return isAdmin(user);
     }

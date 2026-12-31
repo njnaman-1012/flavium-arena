@@ -1,5 +1,6 @@
 package in.flavium.arena.data;
 
+import in.flavium.arena.imports.ImportReport;
 import in.flavium.arena.model.AdminAudit;
 import in.flavium.arena.model.Branch;
 import in.flavium.arena.model.Category;
@@ -255,6 +256,18 @@ public interface ArenaRepository {
 
     /** Draws the final of a race from the official results of its heats. */
     String createFinalFromHeats(User actor, String categoryId);
+
+    // ----- CSV import: Faculty and Core only -----
+
+    /**
+     * Checks a CSV file of registrations and reports on every row. With "save" the new
+     * rows are also stored, all of them or, when a single row is wrong, none. "approve"
+     * stores them as approved instead of pending. Entries that exist are skipped.
+     */
+    ImportReport importRegistrations(User actor, String csv, boolean approve, boolean save);
+
+    /** The same for fixtures, which can only use approved registrations. */
+    ImportReport importFixtures(User actor, String csv, boolean save);
 
     // ----- Standings and statistics -----
     List<StandingRow> getStandings(String categoryId);

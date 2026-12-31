@@ -13,6 +13,7 @@ import in.flavium.arena.ui.common.BaseActivity;
 import in.flavium.arena.ui.common.RowAdapter;
 import in.flavium.arena.ui.common.SimpleTextWatcher;
 import in.flavium.arena.ui.common.Ui;
+import in.flavium.arena.ui.imports.ImportActivity;
 import in.flavium.arena.auth.AccessControl;
 import in.flavium.arena.model.Category;
 import in.flavium.arena.model.Match;
@@ -137,6 +138,11 @@ public class FixturesActivity extends BaseActivity {
             return currentUser != null && currentUser.id.equals(m.assignedTo);
         }
         return Match.STATUSES[filter - 1].equals(m.status);
+    }
+
+    @Override
+    protected Intent importScreen() {
+        return ImportActivity.open(this, true);
     }
 
     // ----- Downloads -----

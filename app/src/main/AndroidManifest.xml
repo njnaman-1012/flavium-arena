@@ -50,6 +50,10 @@
         <activity android:name=".ui.standings.MedalsActivity" />
         <activity android:name=".ui.admin.ReportsActivity" />
         <activity android:name=".ui.admin.CloudActivity" />
+        <!-- Turning the phone must not throw away the preview of the chosen file. -->
+        <activity
+            android:name=".ui.imports.ImportActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <activity android:name=".ui.admin.UsersActivity" />
     </application>
 

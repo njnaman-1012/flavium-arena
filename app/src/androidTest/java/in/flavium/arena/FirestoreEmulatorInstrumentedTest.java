@@ -436,6 +436,40 @@ public class FirestoreEmulatorInstrumentedTest {
     // ----- What the server refuses -----
 
     @Test
+    public void aCsvImportByACoreIsAcceptedByTheServerAndReachesFaculty() throws Exception {
+        Device core = join("device-b", DevData.CORE_EMAIL, Role.CORE, null);
+        User coreUser = localUser(core, userId(DevData.CORE_EMAIL), Role.CORE);
+        String members = "A;B;C;D;E;F;G";
+        assertTrue(core.repo.importRegistrations(coreUser, "Sport,Category,Branch code,"
+                + "Academic year,Team label,Team or participant,Captain or contact,"
+                + "Contact phone,Members (separated by ;)\n"
+                + "Football,Men's 7-a-side,CE,1,,,Contact,9000000077," + members + "\n"
+                + "Football,Men's 7-a-side,IT,1,,,Contact,9000000078," + members + "\n",
+                true, true).saved);
+        assertTrue(core.repo.importFixtures(coreUser, "Sport,Category,Round,Date,Time,Venue,"
+                + "Branch A code,Team label A,Branch B code,Team label B,"
+                + "Asoo Core email (optional)\n"
+                + "Football,Men's 7-a-side,Import round,2027-02-01,16:00,Ground,CE,Year 1,"
+                + "IT,Year 1," + DevData.ASOO_EMAIL + "\n", true).saved);
+        assertTrue(core.sync.sync());
+        assertTrue("Nothing was refused", core.sync.takeNotices().isEmpty());
+        assertEquals(0, core.sync.pendingCount());
+
+        a.sync.pull();
+        assertEquals(2, count(a, "registrations", "year = 1 AND status = 'APPROVED' "
+                + "AND contact_phone LIKE '90000000%' AND members LIKE 'A%G'"));
+        assertEquals(1, count(a, "matches", "round = 'Import round' AND assigned_to = '"
+                + userId(DevData.ASOO_EMAIL) + "'"));
+        assertEquals(2, count(a, "admin_audit", "action = 'CSV_IMPORT'"));
+
+        // The public copy of an imported registration has no phone number.
+        Device visitor = device("device-public", false);
+        visitor.sync.joinFestival();
+        assertEquals(1, count(visitor, "matches", "round = 'Import round'"));
+        assertEquals(0, count(visitor, "registrations", "contact_phone <> ''"));
+    }
+
+    @Test
     public void peopleWithoutAnAccountCannotWriteOrReadPrivateRows() throws Exception {
         final Match live = liveMatch(a);
         // Nobody signed in.

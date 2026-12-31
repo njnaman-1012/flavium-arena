@@ -13,6 +13,7 @@ import in.flavium.arena.ui.common.BaseActivity;
 import in.flavium.arena.ui.common.RowAdapter;
 import in.flavium.arena.ui.common.SimpleTextWatcher;
 import in.flavium.arena.ui.common.Ui;
+import in.flavium.arena.ui.imports.ImportActivity;
 import in.flavium.arena.auth.AccessControl;
 import in.flavium.arena.model.Category;
 import in.flavium.arena.model.Registration;
@@ -145,6 +146,11 @@ public class RegistrationsActivity extends BaseActivity {
         }
         showMessage(Ui.registrationSummary(r, category.isTeam(),
                 AccessControl.canViewPrivateRegistrationData(userIn(r.sportId), r.branchId)));
+    }
+
+    @Override
+    protected Intent importScreen() {
+        return ImportActivity.open(this, false);
     }
 
     // ----- Downloads -----

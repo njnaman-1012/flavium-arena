@@ -26,6 +26,7 @@ import in.flavium.arena.ui.common.BaseActivity;
 import in.flavium.arena.ui.common.BaseFragment;
 import in.flavium.arena.ui.common.DevTools;
 import in.flavium.arena.ui.common.Ui;
+import in.flavium.arena.ui.imports.ImportActivity;
 import in.flavium.arena.ui.matches.FixturesActivity;
 import in.flavium.arena.ui.sports.SportsActivity;
 import in.flavium.arena.ui.standings.MedalsActivity;
@@ -92,6 +93,12 @@ public class MoreFragment extends BaseFragment {
             if (AccessControl.canManageSports(user())) {
                 addRow(R.drawable.ic_trophy, "Manage sports", "", false,
                         () -> open(SportsActivity.class));
+            }
+            if (AccessControl.canImportCsv(user())) {
+                addRow(R.drawable.ic_upload, "Import registrations (CSV)", "", false,
+                        () -> startActivity(ImportActivity.open(requireContext(), false)));
+                addRow(R.drawable.ic_upload, "Import fixtures (CSV)", "", false,
+                        () -> startActivity(ImportActivity.open(requireContext(), true)));
             }
             if (AccessControl.canViewAccounts(user())) {
                 addRow(R.drawable.ic_users, "Accounts and roles", "", false,

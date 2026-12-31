@@ -5,6 +5,7 @@ import in.flavium.arena.auth.AccessControl;
 import in.flavium.arena.data.ArenaException;
 import in.flavium.arena.data.ArenaRepository;
 import in.flavium.arena.data.ValidationException;
+import in.flavium.arena.imports.ImportTable;
 import in.flavium.arena.model.Branch;
 import in.flavium.arena.model.Category;
 import in.flavium.arena.model.EventEntry;
@@ -290,6 +291,20 @@ public final class ExportService {
             name = m.sportName + " " + m.categoryName;
         }
         return ExportFile.csv(Csv.fileName(categoryId == null ? "All" : name, "Fixtures"), csv);
+    }
+
+    /** An empty file with the headings that the registration import expects. */
+    public ExportFile registrationTemplate() {
+        return template("Registrations_Template", ImportTable.REGISTRATION_COLUMNS);
+    }
+
+    /** An empty file with the headings that the fixture import expects. */
+    public ExportFile fixtureTemplate() {
+        return template("Fixtures_Template", ImportTable.FIXTURE_COLUMNS);
+    }
+
+    private static ExportFile template(String name, String[] columns) {
+        return ExportFile.csv(name, new Csv().row((Object[]) columns));
     }
 
     /** A readable festival report as a PDF: the medal table and every medal. */

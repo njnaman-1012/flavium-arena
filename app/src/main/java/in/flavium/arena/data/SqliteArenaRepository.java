@@ -5,6 +5,7 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
 import in.flavium.arena.auth.AccessControl;
+import in.flavium.arena.imports.ImportReport;
 import in.flavium.arena.model.AdminAudit;
 import in.flavium.arena.model.AppSettings;
 import in.flavium.arena.model.Branch;
@@ -50,6 +51,7 @@ public class SqliteArenaRepository implements ArenaRepository {
     private final AccountStore accounts;
     private final CategoryStore categories;
     private final RegistrationStore registrations;
+    private final ImportStore imports;
 
     // Why a login session ended (see SessionStore and auth/Session).
     public static final String END_TAKEN_OVER = "TAKEN_OVER";
@@ -66,6 +68,7 @@ public class SqliteArenaRepository implements ArenaRepository {
         this.accounts = new AccountStore(this, helper);
         this.categories = new CategoryStore(this, helper);
         this.registrations = new RegistrationStore(this, helper);
+        this.imports = new ImportStore(this, helper);
     }
 
     // =====================================================================
@@ -717,6 +720,21 @@ public class SqliteArenaRepository implements ArenaRepository {
     @Override
     public String createFinalFromHeats(User actorArg, String categoryId) {
         return events.createFinalFromHeats(actorArg, categoryId);
+    }
+
+    // =====================================================================
+    // CSV import: see ImportStore
+    // =====================================================================
+
+    @Override
+    public ImportReport importRegistrations(User actorArg, String csv, boolean approve,
+            boolean save) {
+        return imports.importRegistrations(actorArg, csv, approve, save);
+    }
+
+    @Override
+    public ImportReport importFixtures(User actorArg, String csv, boolean save) {
+        return imports.importFixtures(actorArg, csv, save);
     }
 
     // =====================================================================
