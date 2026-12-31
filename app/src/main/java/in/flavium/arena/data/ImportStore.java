@@ -127,11 +127,7 @@ final class ImportStore extends Store {
         Category category = category(run, in, out);
         Branch branch = branch(run, in.get(ImportTable.BRANCH_CODE), ImportTable.BRANCH_CODE,
                 out);
-        int year = ImportValues.year(in.get(ImportTable.YEAR));
-        if (year == 0) {
-            out.error("Academic year must be 1, 2, 3 or 4"
-                    + butGot(in.get(ImportTable.YEAR)) + ".");
-        }
+        int year = year(branch, in.get(ImportTable.YEAR), out);
 
         Registration r = new Registration();
         r.year = year;
@@ -194,6 +190,25 @@ final class ImportStore extends Store {
         } else if (!team && !(r.members.trim().isEmpty() && r.teamLabel.isEmpty())) {
             out.messages.add("Members and Team label are not used in an individual category.");
         }
+    }
+
+    /**
+     * The academic year of a row. A branch such as "Computer Science 2nd Year" already
+     * says it, so the cell may be empty; when it is filled in, it has to agree.
+     */
+    private static int year(Branch branch, String cell, ImportReport.Row out) {
+        int year = ImportValues.year(cell);
+        int branchYear = branch == null ? 0 : branch.yearInName();
+        if (cell.isEmpty() && (branchYear != 0 || branch == null)) {
+            return branchYear;   // without a branch, the missing branch is the error
+        }
+        if (year == 0) {
+            out.error("Academic year must be 1, 2, 3 or 4" + butGot(cell) + ".");
+        } else if (branchYear != 0 && year != branchYear) {
+            out.error("Academic year is " + year + ", but the branch " + branch.code + " is "
+                    + branch.name + ". Correct one of them, or leave Academic year empty.");
+        }
+        return year;
     }
 
     /**

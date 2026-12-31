@@ -6,6 +6,8 @@ package in.flavium.arena.model;
  * The identity that matters is the branch and the academic year.
  *   Team category:        name is built from them, for example
  *                         "Computer Engineering — Year 3" or "... — Year 3 (Team A)".
+ *                         When the branch name has the year in it, the year is not
+ *                         repeated: "Computer Science 2nd Year (Team A)".
  *   Individual category:  name is the participant's own name, and the branch and year
  *                         say whom they represent.
  */
@@ -57,7 +59,10 @@ public class Registration {
         return members.trim().split("\n").length;
     }
 
-    /** "Computer Engineering — Year 3", or just the branch when the year is not set. */
+    /**
+     * "Computer Engineering — Year 3", or just the branch when the year is not set or the
+     * name of the branch already says it.
+     */
     public String branchLine() {
         return branchLine(branchName, year);
     }
@@ -66,7 +71,8 @@ public class Registration {
         if (branchName == null || branchName.isEmpty()) {
             return "";
         }
-        return year >= MIN_YEAR && year <= MAX_YEAR ? branchName + " — Year " + year : branchName;
+        return year >= MIN_YEAR && year <= MAX_YEAR && Branch.yearInName(branchName) != year
+                ? branchName + " — Year " + year : branchName;
     }
 
     /** The name of a team: branch, year and the optional label. */

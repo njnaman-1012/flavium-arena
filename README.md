@@ -193,12 +193,16 @@ in the title bar of a list of registrations or fixtures. Faculty and Core only.
 
 | File | Columns |
 |---|---|
-| Registrations | Sport, Category, Branch code, Academic year, Team label, Team or participant, Captain or contact, Contact phone, Members (separated by ;) |
+| Registrations | Sport, Category, Branch code, Academic year (optional), Team label, Team or participant, Captain or contact, Contact phone, Members (separated by ;) |
 | Fixtures | Sport, Category, Round, Date, Time, Venue, Branch A code, Team label A, Branch B code, Team label B, Asoo Core email (optional) |
 
 - Sports, categories and branches are looked up, never created.
 - Teams are named after their branch and year, so *Team or participant* is only needed
   for an individual category.
+- When the name of a branch has the year in it (`Computer Science 2nd Year`), the academic
+  year is taken from it, here and in the registration form. The cell may be empty; a
+  different year is an error. Such a year is not repeated in team names or reports. For
+  other branches the year (1 to 4) is needed.
 - *Team label* in a fixture is the label of the team. If a branch has teams of several
   years, write the year too: `Year 3` or `Year 3 Team B`. In an individual category it is
   the participant's name.

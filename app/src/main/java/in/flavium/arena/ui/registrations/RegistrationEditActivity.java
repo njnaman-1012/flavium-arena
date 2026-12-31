@@ -164,7 +164,21 @@ public class RegistrationEditActivity extends BaseActivity {
                 && registration.year <= Registration.MAX_YEAR) {
             spYear.setSelection(registration.year - 1);
         }
-        spYear.setEnabled(canEditAll);
+        onSpinnerChanged(spBranch, this::showYearOfBranch);
+        showYearOfBranch();
+    }
+
+    /** A branch such as "Computer Science 2nd Year" fills in the year by itself. */
+    private void showYearOfBranch() {
+        int position = spBranch.getSelectedItemPosition();
+        int year = position < 0 || position >= branches.size()
+                ? 0 : branches.get(position).yearInName();
+        if (year != 0) {
+            spYear.setSelection(year - 1);
+        }
+        spYear.setEnabled(canEditAll && year == 0);
+        ((TextView) findViewById(R.id.tvRegYearLabel)).setText(year != 0
+                ? "Academic year (from the branch)" : "Academic year");
     }
 
     private void showStatus() {

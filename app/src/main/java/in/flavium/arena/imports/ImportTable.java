@@ -17,7 +17,7 @@ public final class ImportTable {
 
     // Registrations
     public static final String BRANCH_CODE = "Branch code";
-    public static final String YEAR = "Academic year";
+    public static final String YEAR = "Academic year (optional)";
     public static final String TEAM_LABEL = "Team label";
     public static final String NAME = "Team or participant";
     public static final String CONTACT = "Captain or contact";

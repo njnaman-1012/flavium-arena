@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import in.flavium.arena.auth.AccessControl;
+import in.flavium.arena.model.Branch;
 import in.flavium.arena.model.Category;
 import in.flavium.arena.model.Match;
 import in.flavium.arena.model.Registration;
@@ -44,6 +45,33 @@ public class BranchRulesTest {
                 Registration.teamName("Computer Engineering", 3, " Team B "));
         assertEquals("Computer Engineering — Year 3",
                 Registration.teamName("Computer Engineering", 3, null));
+    }
+
+    @Test
+    public void theYearIsReadFromTheNameOfABranch() {
+        String[][] names = {{"Computer Science 1st Year", "1"}, {"Computer Science 2nd Year", "2"},
+                {"MBA Tech. Computer Engineering 3RD YEAR", "3"}, {"Civil (4th-Year)", "4"},
+                {"IT Second Year", "2"}, {"IT Year 3", "3"}, {"IT 2 nd  year", "2"},
+                {"Information Technology", "0"}, {"IT 5th Year", "0"}, {"IT 12nd Year", "0"},
+                {"IT Year 2027", "0"}, {"IT 1st Year and 2nd Year", "0"}, {"3 Yearlings", "0"},
+                {"", "0"}};
+        for (String[] n : names) {
+            assertEquals(n[0], Integer.parseInt(n[1]), Branch.yearInName(n[0]));
+        }
+        assertEquals(0, Branch.yearInName(null));
+    }
+
+    @Test
+    public void aYearInTheBranchNameIsNotRepeated() {
+        assertEquals("Computer Science 2nd Year",
+                Registration.teamName("Computer Science 2nd Year", 2, ""));
+        assertEquals("Computer Science 2nd Year (Team A)",
+                Registration.teamName("Computer Science 2nd Year", 2, "Team A"));
+        assertEquals("Computer Science 2nd Year",
+                Registration.branchLine("Computer Science 2nd Year", 2));
+        // A stored entry that disagrees with its branch must not look as if it agreed.
+        assertEquals("Computer Science 2nd Year — Year 3",
+                Registration.branchLine("Computer Science 2nd Year", 3));
     }
 
     @Test

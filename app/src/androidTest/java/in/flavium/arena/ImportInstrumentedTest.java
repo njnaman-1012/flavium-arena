@@ -19,6 +19,7 @@ import in.flavium.arena.data.SqliteArenaRepository;
 import in.flavium.arena.export.ExportService;
 import in.flavium.arena.imports.ImportReport;
 import in.flavium.arena.imports.ImportReport.State;
+import in.flavium.arena.model.Branch;
 import in.flavium.arena.model.Category;
 import in.flavium.arena.model.Match;
 import in.flavium.arena.model.Registration;
@@ -280,6 +281,90 @@ public class ImportInstrumentedTest {
         }
     }
 
+    /** A branch that stands for one class, as "Computer Science 2nd Year" does. */
+    private Branch classBranch() {
+        Branch branch = new Branch();
+        branch.name = "Computer Science 2nd Year";
+        branch.code = "CS 2ND";
+        branch.id = repo.saveBranch(faculty, branch);
+        return branch;
+    }
+
+    @Test
+    public void theYearComesFromABranchThatNamesIt() {
+        classBranch();
+        String start = "Football,Men's 7-a-side,CS 2ND,";
+        ImportReport wrong = repo.importRegistrations(core, REG
+                + start + "3,,,A,1," + SEVEN + "\n"
+                + "Football,Men's 7-a-side,ME,,,,A,1," + SEVEN + "\n", true, true);
+        assertFalse(wrong.saved);
+        error(wrong, 2, "Academic year is 3", "CS 2ND is Computer Science 2nd Year");
+        error(wrong, 3, "Academic year must be 1, 2, 3 or 4; the cell is empty");
+
+        ImportReport done = repo.importRegistrations(core, REG
+                + start + ",,,A,1," + SEVEN + "\n"
+                + "Badminton,Women's Singles,CS 2ND,2nd year,,Riya Shah,Riya,1,\n", true, true);
+        assertTrue(done.rows.get(0).messages.toString(), done.saved);
+        assertEquals("Computer Science 2nd Year", done.rows.get(0).title);
+        assertEquals(2, registration(sevens, "Computer Science 2nd Year").year);
+        assertEquals("Computer Science 2nd Year",
+                registration(singles, "Riya Shah").branchLine());
+        // With or without the year it is the same team. The column may be missing too.
+        ImportReport again = repo.importRegistrations(core, REG
+                + start + "2,,,A,1," + SEVEN + "\n", true, true);
+        assertEquals(1, again.count(State.DUPLICATE));
+        ImportReport noColumn = repo.importRegistrations(core, REG.replace("Academic year,", "")
+                + start + ",,A,1," + SEVEN + "\n", true, true);
+        assertEquals(noColumn.rows.get(0).messages.toString(), 1,
+                noColumn.count(State.DUPLICATE));
+
+        ImportReport fixture = repo.importFixtures(core, FIX
+                + "Football,Men's 7-a-side,Round 9,2027-02-01,,,CS 2ND,,IT,,\n", true);
+        assertTrue(fixture.rows.get(0).messages.toString(), fixture.saved);
+        assertTrue(fixture.rows.get(0).title.startsWith("Computer Science 2nd Year vs "));
+    }
+
+    @Test
+    public void theFormFollowsTheSameYearRuleAndReportsDoNotRepeatTheYear() {
+        Branch branch = classBranch();
+        Registration r = new Registration();
+        r.categoryId = sevens.id;
+        r.branchId = branch.id;
+        r.teamLabel = "";
+        r.contactName = "A";
+        r.contactPhone = "";
+        r.members = SEVEN.replace(';', '\n');
+        r.year = 3;
+        try {
+            repo.saveRegistration(core, r);
+            fail("A year that contradicts the branch was accepted");
+        } catch (in.flavium.arena.data.ValidationException expected) {
+            assertTrue(expected.getMessage().contains("is Year 2"));
+        }
+        r.year = 0;
+        r.id = repo.saveRegistration(core, r);
+        assertEquals(2, registration(sevens, "Computer Science 2nd Year").year);
+
+        ExportService exports = new ExportService(repo, core);
+        String own = exports.branchRegistrations(branch.id).text();
+        assertTrue(own.contains("Computer Science 2nd Year"));
+        assertFalse(own, own.contains("Year 2") || own.contains("Academic year"));
+        // Together with branches that need it, the column stays.
+        assertTrue(exports.allRegistrations().text().contains("Academic year"));
+        assertFalse(exports.branchMedals(branch.id).text().contains(",Year,"));
+
+        // A name stored by an older version is still the same team.
+        helper.getWritableDatabase().execSQL("UPDATE registrations SET name = "
+                + "'Computer Science 2nd Year \u2014 Year 2' WHERE id = ?", new Object[]{r.id});
+        r.id = null;
+        try {
+            repo.saveRegistration(core, r);
+            fail("The same team was registered twice");
+        } catch (in.flavium.arena.data.ValidationException expected) {
+            assertTrue(expected.getMessage().contains("already has a team"));
+        }
+    }
+
     // ----- Fixtures -----
 
     @Test
@@ -368,7 +453,9 @@ public class ImportInstrumentedTest {
     @Test
     public void theTemplatesHaveExactlyTheHeadingsTheImportExpects() {
         ExportService exports = new ExportService(repo, core);
-        assertEquals("\uFEFF" + REG.replace("\n", "\r\n"), exports.registrationTemplate().text());
+        assertEquals("\uFEFF" + REG.replace("\n", "\r\n")
+                .replace("Academic year", "Academic year (optional)"),
+                exports.registrationTemplate().text());
         assertEquals("\uFEFF" + FIX.replace("\n", "\r\n"), exports.fixtureTemplate().text());
     }
 

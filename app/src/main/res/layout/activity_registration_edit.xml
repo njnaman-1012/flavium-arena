@@ -64,6 +64,7 @@
                 android:layout_height="50dp" />
 
             <TextView
+                android:id="@+id/tvRegYearLabel"
                 style="@style/Arena.Label"
                 android:text="Academic year" />
 

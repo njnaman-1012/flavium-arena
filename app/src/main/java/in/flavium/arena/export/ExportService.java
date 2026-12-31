@@ -108,12 +108,15 @@ public final class ExportService {
     public ExportFile branchMedals(String branchId) {
         Branch branch = requireBranch(branchId);
         Csv csv = new Csv();
-        csv.row("Branch", "Code", "Sport", "Category", "Won by", "Year", "Medal");
+        boolean years = branch.yearInName() == 0;
+        csv.row(cells(years, 5, "Branch", "Code", "Sport", "Category", "Won by", "Year",
+                "Medal"));
         int[] counts = new int[3];
         for (MedalWin win : repo.getMedals(null)) {
             if (branchId.equals(win.branchId)) {
-                csv.row(branch.name, branch.code, win.sportName, win.categoryName, win.name,
-                        yearText(win.year), Medals.label(win.medal));
+                csv.row(cells(years, 5, branch.name, branch.code, win.sportName,
+                        win.categoryName, win.name, yearText(branch.name, win.year),
+                        Medals.label(win.medal)));
                 counts[Medals.order(win.medal)]++;
             }
         }
@@ -140,8 +143,9 @@ public final class ExportService {
         for (Registration r : registrations) {
             StringBuilder line = new StringBuilder(r.sportName).append(", ")
                     .append(r.categoryName).append(": ").append(r.name);
-            if (r.memberCount() == 0) {
-                line.append(" (").append(yearText(r.year)).append(")");
+            String year = yearText(r.branchName, r.year);
+            if (r.memberCount() == 0 && !year.isEmpty()) {
+                line.append(" (").append(year).append(")");
             }
             if (isPrivateView(branchId)) {
                 line.append("  [").append(r.status).append("]");
@@ -252,10 +256,15 @@ public final class ExportService {
             csv.row(m.rank, m.branchName, m.branchCode, m.gold, m.silver, m.bronze, m.total());
         }
         csv.row();
-        csv.row("Medal", "Won by", "Branch", "Year", "Sport", "Category");
-        for (MedalWin win : repo.getMedals(null)) {
-            csv.row(Medals.label(win.medal), win.name, win.branchName, yearText(win.year),
-                    win.sportName, win.categoryName);
+        List<MedalWin> wins = repo.getMedals(null);
+        boolean years = false;
+        for (MedalWin win : wins) {
+            years |= !yearText(win.branchName, win.year).isEmpty();
+        }
+        csv.row(cells(years, 3, "Medal", "Won by", "Branch", "Year", "Sport", "Category"));
+        for (MedalWin win : wins) {
+            csv.row(cells(years, 3, Medals.label(win.medal), win.name, win.branchName,
+                    yearText(win.branchName, win.year), win.sportName, win.categoryName));
         }
         return ExportFile.csv("Medal_Table", csv);
     }
@@ -369,13 +378,19 @@ public final class ExportService {
         boolean manyEntrants = SportTemplate.ENGINE_TIMED.equals(category.engine)
                 || SportTemplate.ENGINE_MEASURED.equals(category.engine);
         if (manyEntrants) {
-            csv.row("Round", "Position", "Entrant", "Branch", "Year", "Lane or order",
-                    "Time or distance", "Status", "Qualified");
+            boolean years = false;
+            for (EventRound round : repo.getRounds(categoryId)) {
+                years |= anyYear(repo.getEntries(round.id));
+            }
+            csv.row(cells(years, 4, "Round", "Position", "Entrant", "Branch", "Year",
+                    "Lane or order", "Time or distance", "Status", "Qualified"));
             for (EventRound round : repo.getRounds(categoryId)) {
                 for (EventEntry e : repo.getEntries(round.id)) {
-                    csv.row(round.title() + (round.isFinal ? "" : " (provisional)"),
-                            e.position, e.name, e.branchName, yearText(e.year), e.lane,
-                            EventSummary.result(round.isMeasured(), e), e.resultStatus, e.qualified ? "Yes" : "");
+                    csv.row(cells(years, 4,
+                            round.title() + (round.isFinal ? "" : " (provisional)"),
+                            e.position, e.name, e.branchName, yearText(e.branchName, e.year),
+                            e.lane, EventSummary.result(round.isMeasured(), e),
+                            e.resultStatus, e.qualified ? "Yes" : ""));
                 }
             }
         } else if (category.isKnockout()) {
@@ -413,17 +428,22 @@ public final class ExportService {
             throw new ValidationException("This heat or final no longer exists.");
         }
         Csv csv = new Csv();
-        csv.row("Position", "Entrant", "Branch", "Year", round.isMeasured() ? "Order" : "Lane",
+        List<EventEntry> entries = repo.getEntries(roundId);
+        boolean years = anyYear(entries);
+        csv.row(cells(years, 3, "Position", "Entrant", "Branch", "Year",
+                round.isMeasured() ? "Order" : "Lane",
                 round.isMeasured() ? "Best distance (m)" : "Time", "Attempts", "Status",
-                "Qualified");
-        for (EventEntry e : repo.getEntries(roundId)) {
+                "Qualified"));
+        for (EventEntry e : entries) {
             StringBuilder attempts = new StringBuilder();
             for (EventEntry.Attempt a : e.attempts) {
                 attempts.append(attempts.length() > 0 ? "; " : "")
                         .append(EventSummary.attempt(a));
             }
-            csv.row(e.position, e.name, e.branchName, yearText(e.year), e.lane,
-                    EventSummary.result(round.isMeasured(), e), attempts, e.resultStatus, e.qualified ? "Yes" : "");
+            csv.row(cells(years, 3, e.position, e.name, e.branchName,
+                    yearText(e.branchName, e.year), e.lane,
+                    EventSummary.result(round.isMeasured(), e), attempts, e.resultStatus,
+                    e.qualified ? "Yes" : ""));
         }
         return ExportFile.csv(Csv.fileName(round.sportName, round.categoryName, round.title(),
                 round.isFinal ? "Results" : "Provisional Results"), csv);
@@ -454,9 +474,9 @@ public final class ExportService {
 
     private void registrationHeader(Csv csv, List<Registration> list) {
         List<Object> cells = new ArrayList<>();
-        java.util.Collections.addAll(cells, "Branch", "Code", "Academic year", "Team label",
-                "Sport", "Category", "Team or participant", "Team captain or contact",
-                "Participants", "Status");
+        java.util.Collections.addAll(cells, cells(anyYearOf(list), 2, "Branch", "Code",
+                "Academic year", "Team label", "Sport", "Category", "Team or participant",
+                "Team captain or contact", "Participants", "Status"));
         if (hasPhones(list)) {
             cells.add("Contact phone");
         }
@@ -465,18 +485,47 @@ public final class ExportService {
 
     private void registrationRow(Csv csv, Registration r, List<Registration> list) {
         List<Object> cells = new ArrayList<>();
-        java.util.Collections.addAll(cells, r.branchName, r.branchCode, yearText(r.year),
-                r.teamLabel, r.sportName, r.categoryName, r.name, r.contactName,
-                r.memberCount() == 0 ? r.name : r.members.replace("\n", "; "), r.status);
+        java.util.Collections.addAll(cells, cells(anyYearOf(list), 2, r.branchName,
+                r.branchCode, yearText(r.branchName, r.year), r.teamLabel, r.sportName,
+                r.categoryName, r.name, r.contactName,
+                r.memberCount() == 0 ? r.name : r.members.replace("\n", "; "), r.status));
         if (hasPhones(list)) {
             cells.add(r.contactPhone);
         }
         csv.row(cells.toArray());
     }
 
-    private static String yearText(int year) {
+    /** "Year 3", or "" when it is not set or the name of the branch already says it. */
+    private static String yearText(String branchName, int year) {
         return year >= Registration.MIN_YEAR && year <= Registration.MAX_YEAR
-                ? "Year " + year : "";
+                && Branch.yearInName(branchName) != year ? "Year " + year : "";
+    }
+
+    private static boolean anyYearOf(List<Registration> list) {
+        for (Registration r : list) {
+            if (!yearText(r.branchName, r.year).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean anyYear(List<EventEntry> entries) {
+        for (EventEntry e : entries) {
+            if (!yearText(e.branchName, e.year).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The cells of a row, without the year column when no row of the report needs it. */
+    private static Object[] cells(boolean withYear, int yearColumn, Object... all) {
+        List<Object> cells = new ArrayList<>(java.util.Arrays.asList(all));
+        if (!withYear) {
+            cells.remove(yearColumn);
+        }
+        return cells.toArray();
     }
 
     private boolean isPrivateView(String branchId) {

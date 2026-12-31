@@ -129,6 +129,15 @@ final class RegistrationStore extends Store {
         if (branchChanged && !branch.active) {
             throw new ValidationException("This branch is deactivated. Choose an active branch.");
         }
+        // A branch such as "Computer Science 2nd Year" decides the year by itself.
+        int branchYear = branch.yearInName();
+        if (branchYear != 0 && registration.year == 0) {
+            registration.year = branchYear;
+        }
+        if (branchYear != 0 && registration.year != branchYear) {
+            throw new ValidationException(branch.name + " is Year " + branchYear
+                    + ", so the academic year cannot be " + registration.year + ".");
+        }
         if (registration.year < Registration.MIN_YEAR || registration.year > Registration.MAX_YEAR) {
             throw new ValidationException("Choose the academic year (1 to 4).");
         }
@@ -150,8 +159,13 @@ final class RegistrationStore extends Store {
 
         SQLiteDatabase db = helper.getWritableDatabase();
         String id = isNew ? newId() : registration.id;
+        // A team is its branch, year and label, whatever way its name was written when it
+        // was stored: older versions repeated the year in it.
         if (count(db, "registrations", "category_id = ? AND name = ? AND id <> ?",
-                category.id, name, id) > 0) {
+                category.id, name, id) > 0
+                || category.isTeam() && count(db, "registrations", "category_id = ? AND "
+                        + "branch_id = ? AND year = ? AND team_label = ? COLLATE NOCASE AND id <> ?",
+                category.id, branch.id, String.valueOf(registration.year), label, id) > 0) {
             throw new ValidationException(category.isTeam()
                     ? "This branch already has a team for that year in this category. Give "
                     + "the second team a label such as \"Team B\"."
@@ -172,12 +186,13 @@ final class RegistrationStore extends Store {
                             + "AND year = ? AND status <> 'REJECTED' AND id <> ?", category.id,
                     branch.id, String.valueOf(registration.year), id);
             if (entered >= allowed) {
+                String forYear = branchYear != 0 ? "" : " for Year " + registration.year;
                 throw new ValidationException(allowed == 1
-                        ? branch.name + " already has a team for Year " + registration.year
+                        ? branch.name + " already has a team" + forYear
                         + " in this category, and the category allows one team per branch "
                         + "and year."
-                        : branch.name + " already has " + entered + " teams for Year "
-                        + registration.year + " in this category, which is the most the "
+                        : branch.name + " already has " + entered + " teams" + forYear
+                        + " in this category, which is the most the "
                         + "category allows.");
             }
             if (entered > 0 && label.isEmpty()) {
