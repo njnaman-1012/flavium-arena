@@ -137,8 +137,9 @@ final class MatchStore extends Store {
         String date = clean(match.date);
         String time = clean(match.time);
         String round = clean(match.round);
-        if (!DateUtil.isValidDate(date)) {
-            throw new ValidationException("Choose the match date.");
+        if (!Match.DATE_TBD.equals(date) && !DateUtil.isValidDate(date)) {
+            throw new ValidationException("Choose the match date, or TBD if it is not "
+                    + "decided yet.");
         }
         if (!time.isEmpty() && !DateUtil.isValidTime(time)) {
             throw new ValidationException("The match time must look like 16:30.");

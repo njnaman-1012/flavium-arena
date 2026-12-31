@@ -270,7 +270,7 @@ public class StandingsActivity extends BaseActivity {
                 } else if (m.isFinal) {
                     line = "Level: no winner recorded";
                 } else {
-                    line = m.date + " " + m.time + (m.venue.isEmpty() ? "" : ", " + m.venue);
+                    line = m.when() + (m.venue.isEmpty() ? "" : ", " + m.venue);
                 }
                 RowAdapter.Row row = new RowAdapter.Row(m.id,
                         m.sideAText() + " vs " + m.sideBText(), line,

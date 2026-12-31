@@ -4,6 +4,7 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import in.flavium.arena.model.Match;
 import in.flavium.arena.util.DateUtil;
 
 /**
@@ -79,6 +80,13 @@ public final class ImportValues {
         String date = String.format(Locale.US, "%04d-%02d-%02d", y < 100 ? 2000 + y : y,
                 Integer.parseInt(month), Integer.parseInt(day));
         return DateUtil.isValidDate(date) ? date : null;
+    }
+
+    /** The date of a fixture: as above, or DATE_TBD when it is empty or says so. */
+    public static String matchDate(String text) {
+        String t = key(text).toLowerCase(Locale.ROOT).replace(".", "");
+        return t.isEmpty() || t.equals("tbd") || t.equals("to be declared")
+                || t.equals("to be decided") ? Match.DATE_TBD : date(text);
     }
 
     /** A time as HH:mm, also from "9:30", "4:30 PM" and "16:30:00". "" stays "". */

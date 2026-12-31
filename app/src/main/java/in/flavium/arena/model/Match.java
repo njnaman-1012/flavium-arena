@@ -18,7 +18,13 @@ public class Match {
     public String categoryId;
     public String teamAId;
     public String teamBId;
-    public String date;      // yyyy-MM-dd
+    /**
+     * Stored instead of a date while the day of a match is to be declared. It is readable
+     * on every screen as it is, and sorts after all real dates.
+     */
+    public static final String DATE_TBD = "TBD";
+
+    public String date;      // yyyy-MM-dd, or DATE_TBD
     public String time;      // HH:mm, may be empty
     public String venue;
     public String round;
@@ -134,6 +140,11 @@ public class Match {
 
     public boolean hasScore() {
         return scoreA != null && scoreB != null;
+    }
+
+    /** "2027-01-31 16:30", "2027-01-31" or "TBD". */
+    public String when() {
+        return time == null || time.isEmpty() ? date : date + " " + time;
     }
 
     public String scoreText() {

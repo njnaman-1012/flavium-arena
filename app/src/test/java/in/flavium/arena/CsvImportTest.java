@@ -153,6 +153,17 @@ public class CsvImportTest {
     }
 
     @Test
+    public void theDateOfAFixtureMayBeToBeDeclared() {
+        for (String text : new String[]{"", " ", "TBD", "tbd", "T.B.D.", "To be declared"}) {
+            assertEquals(text, "TBD", ImportValues.matchDate(text));
+        }
+        assertEquals("2027-01-31", ImportValues.matchDate("31-01-2027"));
+        assertNull(ImportValues.matchDate("31-02-2027"));
+        assertNull(ImportValues.matchDate("soon"));
+        assertTrue("Undated fixtures are listed last", "TBD".compareTo("2099-12-31") > 0);
+    }
+
+    @Test
     public void yearsLabelsAndNamesAreComparedTheWayPeopleWriteThem() {
         for (String text : new String[]{"3", "Year 3", "3rd", "3rd Year", "year3"}) {
             assertEquals(text, 3, ImportValues.year(text));

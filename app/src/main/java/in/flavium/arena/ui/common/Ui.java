@@ -93,7 +93,7 @@ public final class Ui {
     /** List card for a match: sport picture, teams, details and status with score. */
     public static RowAdapter.Row matchRow(Match m) {
         String subtitle = m.sportName + ", " + m.categoryName + ", " + m.round + "\n"
-                + m.date + " " + m.time + (m.venue.isEmpty() ? "" : ", " + m.venue);
+                + m.when() + (m.venue.isEmpty() ? "" : ", " + m.venue);
         String badge = m.statusLabel() + (m.hasScore() ? "\n" + m.scoreText() : "");
         return new RowAdapter.Row(m.id, m.sideAText() + " vs " + m.sideBText(), subtitle, badge,
                 sportPicture(m.sportName));

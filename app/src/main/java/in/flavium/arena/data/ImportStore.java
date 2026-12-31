@@ -283,13 +283,14 @@ final class ImportStore extends Store {
         Match match = new Match();
         match.round = in.get(ImportTable.ROUND);
         match.venue = in.get(ImportTable.VENUE);
-        match.date = ImportValues.date(in.get(ImportTable.DATE));
+        match.date = ImportValues.matchDate(in.get(ImportTable.DATE));
         match.time = ImportValues.time(in.get(ImportTable.TIME));
         if (match.round.isEmpty()) {
             out.error("Round or stage is required.");
         }
         if (match.date == null) {
-            out.error("Date must look like 2027-01-31 or 31-01-2027 (day before month)"
+            out.error("Date must look like 2027-01-31 or 31-01-2027 (day before month), "
+                    + "or TBD"
                     + butGot(in.get(ImportTable.DATE)) + ".");
         }
         if (match.time == null) {

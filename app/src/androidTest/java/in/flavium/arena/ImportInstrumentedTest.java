@@ -387,6 +387,33 @@ public class ImportInstrumentedTest {
     }
 
     @Test
+    public void aFixtureCanWaitForItsDate() {
+        String row = "Football,Men's 7-a-side,Round 9,%s,,,CE,,IT,,\n";
+        ImportReport report = repo.importFixtures(core, FIX + String.format(row, "TBD"), true);
+        assertTrue(report.rows.get(0).messages.toString(), report.saved);
+        assertTrue(report.rows.get(0).detail, report.rows.get(0).detail.endsWith("\nTBD"));
+        java.util.List<Match> all = repo.getMatches(sevens.id);
+        Match match = all.get(all.size() - 1);
+        assertEquals("Undated fixtures come last", "Round 9", match.round);
+        assertEquals("TBD", match.when());
+        assertEquals(1, repo.importFixtures(core, FIX + String.format(row, ""), true)
+                .count(State.DUPLICATE));
+
+        // The date is chosen later in the form. An empty one is still a mistake there.
+        match.date = "";
+        try {
+            repo.saveFixture(core, match);
+            fail("A fixture was saved without a date or TBD");
+        } catch (in.flavium.arena.data.ValidationException expected) {
+            assertTrue(expected.getMessage().contains("TBD"));
+        }
+        match.date = "2027-02-05";
+        match.time = "16:30";
+        repo.saveFixture(core, match);
+        assertEquals("2027-02-05 16:30", repo.getMatch(match.id).when());
+    }
+
+    @Test
     public void aBranchWithTeamsOfTwoYearsNeedsTheYearInTheLabel() {
         repo.importRegistrations(core, REG
                 + "Football,Men's 7-a-side,CE,1,,,A,1," + SEVEN + "\n", true, true);

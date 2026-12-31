@@ -321,7 +321,7 @@ public class MatchDetailActivity extends BaseActivity {
 
     private void showDetails() {
         setText(R.id.tvMatchInfo, Ui.fixtureDetails(match.sportName + ", " + match.categoryName,
-                match.round, match.date + " " + match.time, match.venue, match.assignedName,
+                match.round, match.when(), match.venue, match.assignedName,
                 match.updatedAt, match.updatedByName,
                 AccessControl.canViewScoreHistory(userIn(match.sportId))));
     }

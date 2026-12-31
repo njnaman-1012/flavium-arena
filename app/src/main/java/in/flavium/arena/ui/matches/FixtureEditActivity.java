@@ -42,7 +42,7 @@ public class FixtureEditActivity extends BaseActivity {
         etVenue = findViewById(R.id.etVenue);
         etRound = findViewById(R.id.etRound);
         etLiveLink = findViewById(R.id.etLiveLink);
-        attachDatePicker(etDate);
+        attachDatePicker(etDate, Match.DATE_TBD);
         attachTimePicker(etTime);
 
         if (matchId == null) {

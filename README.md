@@ -207,6 +207,8 @@ in the title bar of a list of registrations or fixtures. Faculty and Core only.
   years, write the year too: `Year 3` or `Year 3 Team B`. In an individual category it is
   the participant's name.
 - Dates may be `2027-01-31` or `31-01-2027`. The day always comes before the month.
+  Write `TBD` or leave the cell empty while the date is to be declared. The fixture is then
+  listed last with the date *TBD*, until someone edits it and chooses the date.
 - **Duplicates are skipped**, and the stored entry stays as it is. A registration is a
   duplicate when category, branch, year and label (or participant's name) are the same;
   a fixture when category, round and both sides are the same, whatever its date.

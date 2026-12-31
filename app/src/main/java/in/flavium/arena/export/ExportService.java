@@ -160,7 +160,7 @@ public final class ExportService {
         List<Match> matches = repo.getMatchesOfBranch(branchId);
         boolean any = false;
         for (Match m : matches) {
-            pdf.line(m.date + " " + m.time + "  " + m.sportName + ", " + m.categoryName + ", "
+            pdf.line(m.when() + "  " + m.sportName + ", " + m.categoryName + ", "
                     + m.round + ": " + m.sideAText() + " vs " + m.sideBText() + "  "
                     + (m.hasScore() ? m.scoreText() + "  " : "") + m.statusLabel());
             any = true;

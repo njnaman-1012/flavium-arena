@@ -578,13 +578,23 @@ public abstract class BaseActivity extends AppCompatActivity implements Cloud.Ob
 
     /** Tapping the field opens a calendar; the chosen date is written as yyyy-MM-dd. */
     protected void attachDatePicker(EditText field) {
+        attachDatePicker(field, null);
+    }
+
+    /** The same, with a button in the calendar that writes "undecided" instead of a date. */
+    protected void attachDatePicker(EditText field, String undecided) {
         field.setFocusable(false);
         field.setOnClickListener(v -> {
             Calendar now = Calendar.getInstance();
-            new DatePickerDialog(this, (picker, year, month, day) ->
+            DatePickerDialog dialog = new DatePickerDialog(this, (picker, year, month, day) ->
                     field.setText(String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, day)),
                     now.get(Calendar.YEAR), now.get(Calendar.MONTH),
-                    now.get(Calendar.DAY_OF_MONTH)).show();
+                    now.get(Calendar.DAY_OF_MONTH));
+            if (undecided != null) {
+                dialog.setButton(DatePickerDialog.BUTTON_NEUTRAL, undecided,
+                        (d, which) -> field.setText(undecided));
+            }
+            dialog.show();
         });
         // Long-press clears the date.
         field.setOnLongClickListener(v -> {
