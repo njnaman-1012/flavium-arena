@@ -5,6 +5,14 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
+    <ImageView
+        android:layout_width="88dp"
+        android:layout_height="88dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="24dp"
+        android:contentDescription="FLAVIUM Arena logo"
+        android:src="@drawable/app_logo" />
+
     <androidx.viewpager2.widget.ViewPager2
         android:id="@+id/onboardingPager"
         android:layout_width="match_parent"

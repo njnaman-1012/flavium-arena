@@ -21,6 +21,14 @@
             android:paddingEnd="20dp"
             android:paddingBottom="20dp">
 
+            <ImageView
+                android:layout_width="80dp"
+                android:layout_height="80dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginBottom="16dp"
+                android:contentDescription="FLAVIUM Arena logo"
+                android:src="@drawable/app_logo" />
+
             <!-- Step 1: choose the kind of account -->
             <LinearLayout
                 android:id="@+id/panelRoles"

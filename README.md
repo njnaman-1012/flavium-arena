@@ -271,6 +271,20 @@ keyPassword=...
 The bundle is `app/build/outputs/bundle/release/app-release.aab`. Its application id is
 `in.flavium.arena`, which cannot change after the first upload to Google Play.
 
+To share the app as a file instead, run `./gradlew assembleRelease`; the signed APK is
+`app/build/outputs/apk/release/app-release.apk`. An update installs over the previous
+version, with its data, only if it is signed with the same key and has a higher
+`versionCode`. Copy older APKs out of that folder first: a build clears it.
+
+| Version | versionCode | What it added |
+|---|---|---|
+| 1.0 | 1 | First release |
+| 2.0 | 2 | CSV import, new logo |
+
+The logo's original image is `docs/logo/app-logo-1024.png`. The launcher icons
+(`res/mipmap-*`) and the logo inside the app (`res/drawable-xxxhdpi/app_logo.png`) are
+made from it.
+
 ## Testing
 
 Unit tests, on the computer:
