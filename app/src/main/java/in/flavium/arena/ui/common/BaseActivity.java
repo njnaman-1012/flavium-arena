@@ -119,7 +119,7 @@ public abstract class BaseActivity extends AppCompatActivity implements Cloud.Ob
         int padding = (int) (32 * getResources().getDisplayMetrics().density);
         message.setPadding(padding, padding * 2, padding, padding);
         message.setTextSize(15);
-        message.setText("FLAVIUM Arena could not open its database.\n\n"
+        message.setText("Flavium Arena could not open its database.\n\n"
                 + "Your existing data has not been changed. Close the app and install a "
                 + "corrected version.\n\nDetails: " + e.getMessage());
         setContentView(message);

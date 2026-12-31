@@ -29,7 +29,7 @@ public class OnboardingActivity extends BaseActivity {
             "Live Scores as They Happen",
             "Points Tables and Results"};
     private static final String[] TEXTS = {
-            "Browse all FLAVIUM sports and categories, see who has registered and find "
+            "Browse all Flavium sports and categories, see who has registered and find "
                     + "when and where each match is played.",
             "Organisers update scores from the ground, so you can follow every match "
                     + "without leaving your seat.",

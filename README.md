@@ -1,4 +1,4 @@
-# FLAVIUM Arena
+# Flavium Arena
 
 An Android app for running a college sports festival: sports and categories, branch
 registrations, fixtures, live scoring, standings, medals and downloadable reports.

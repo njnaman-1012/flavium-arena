@@ -120,7 +120,7 @@ public class HomeFragment extends BaseFragment {
     /** Two fixed banners. Each page uses item_banner.xml. */
     private static class BannerAdapter extends RecyclerView.Adapter<BannerAdapter.Holder> {
 
-        private static final String[] TAGS = {"FLAVIUM ARENA", "POINTS TABLES"};
+        private static final String[] TAGS = {"Flavium Arena", "POINTS TABLES"};
         private static final String[] TITLES = {"Every match, live", "Who is on top?"};
         private static final String[] TEXTS = {
                 "Follow scores as the organisers update them.",

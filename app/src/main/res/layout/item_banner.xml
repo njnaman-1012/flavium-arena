@@ -19,7 +19,7 @@
             android:id="@+id/tvBannerTag"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="FLAVIUM"
+            android:text="Flavium"
             android:textColor="#D9FFFFFF"
             android:textSize="11sp"
             android:textStyle="bold" />

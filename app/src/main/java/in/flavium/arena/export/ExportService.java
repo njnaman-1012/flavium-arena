@@ -130,7 +130,7 @@ public final class ExportService {
         Branch branch = requireBranch(branchId);
         PdfReport pdf = new PdfReport(branch.name
                 + (branch.code.isEmpty() ? "" : " (" + branch.code + ")"),
-                "FLAVIUM Arena branch report, " + DateUtil.today() + viewNote());
+                "Flavium Arena branch report, " + DateUtil.today() + viewNote());
 
         List<Registration> registrations = repo.getRegistrationsOfBranch(actor, branchId);
         pdf.heading("Teams and participants");
@@ -309,7 +309,7 @@ public final class ExportService {
 
     /** A readable festival report as a PDF: the medal table and every medal. */
     public ExportFile festivalReport() {
-        PdfReport pdf = new PdfReport("FLAVIUM Arena",
+        PdfReport pdf = new PdfReport("Flavium Arena",
                 "Festival report, " + DateUtil.today() + ". Official results only.");
         pdf.heading("Medal table");
         for (MedalRow m : repo.getMedalTable()) {

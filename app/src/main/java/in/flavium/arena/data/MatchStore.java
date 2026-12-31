@@ -603,7 +603,7 @@ final class MatchStore extends Store {
 
     /**
      * Saves the summary of one innings. Ball-by-ball scoring is done in CricHeroes; this
-     * records the totals so that results and tables work inside FLAVIUM Arena.
+     * records the totals so that results and tables work inside Flavium Arena.
      */
     public void saveInnings(User actorArg, String matchId, int expectedVersion, int number,
                             String side, int runs, int wickets, int overs, int ballsInOver,

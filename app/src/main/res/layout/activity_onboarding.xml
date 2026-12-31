@@ -10,7 +10,7 @@
         android:layout_height="88dp"
         android:layout_gravity="center_horizontal"
         android:layout_marginTop="24dp"
-        android:contentDescription="FLAVIUM Arena logo"
+        android:contentDescription="Flavium Arena logo"
         android:src="@drawable/app_logo" />
 
     <androidx.viewpager2.widget.ViewPager2

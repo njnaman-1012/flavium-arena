@@ -6,7 +6,7 @@ import java.net.URISyntaxException;
 /**
  * The CricHeroes link of a cricket fixture.
  *
- * FLAVIUM Arena does not read scores from CricHeroes. It only stores the address of the
+ * Flavium Arena does not read scores from CricHeroes. It only stores the address of the
  * match page that the organiser created there, and opens that page when "Open Live
  * Score" is tapped. This class checks that the stored address really is a secure
  * CricHeroes address, so the button can never be made to open some other website.
