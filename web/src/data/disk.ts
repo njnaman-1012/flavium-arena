@@ -12,25 +12,44 @@ export type Parts = Map<string, [string, unknown][]>;
 
 const VERSION = 1;
 const STORE = 'parts';
+/** Whose turn it is: a tab that lost its turn must not write over newer data. */
+const TURN = 'turn';
+
+/** Another tab took the data over; nothing was written. */
+export class NotMyTurn extends Error {}
 
 export class Disk {
-  private constructor(private readonly name: string, private db: IDBDatabase) {}
+  private constructor(private readonly name: string, private readonly turn: string,
+    private db: IDBDatabase) {}
 
-  static async open(name: string): Promise<Disk> {
-    return new Disk(name, await connect(name));
+  static async open(name: string, turn: string): Promise<Disk> {
+    return new Disk(name, turn, await connect(name));
   }
 
+  /** Reads everything and takes the turn in one step: no other tab can write in between. */
   async load(): Promise<Parts> {
-    const store = this.db.transaction(STORE, 'readonly').objectStore(STORE);
-    const [keys, values] = await Promise.all([
-      finished(store.getAllKeys()), finished(store.getAll())]);
-    return new Map(keys.map((key, i) => [String(key), values[i] as [string, unknown][]]));
+    const transaction = this.db.transaction(STORE, 'readwrite');
+    const store = transaction.objectStore(STORE);
+    const stored = new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error ?? new Error('Reading failed.'));
+    });
+    const keys = finished(store.getAllKeys());
+    const values = finished(store.getAll());
+    store.put(this.turn, TURN);
+    await stored;
+    const contents = await values;
+    return new Map((await keys).map((key, i) =>
+      [String(key), contents[i] as [string, unknown][]] as const).filter(([key]) => key !== TURN));
   }
 
   async write(parts: Parts): Promise<void> {
     try {
       await this.writeOnce(parts);
-    } catch {
+    } catch (error) {
+      if (error instanceof NotMyTurn) {
+        throw error;
+      }
       // iOS can drop the connection to the database while the app is in the background.
       // The same write can be repeated safely, so try once more on a new connection.
       this.db.close();
@@ -43,8 +62,20 @@ export class Disk {
     return new Promise((resolve, reject) => {
       const transaction = this.db.transaction(STORE, 'readwrite');
       transaction.oncomplete = () => resolve();
-      transaction.onabort = () => reject(transaction.error ?? new Error('Storing failed.'));
-      parts.forEach((entries, name) => transaction.objectStore(STORE).put(entries, name));
+      let lost = false;
+      transaction.onabort = () => reject(lost ? new NotMyTurn()
+        : transaction.error ?? new Error('Storing failed.'));
+      const store = transaction.objectStore(STORE);
+      const holder = store.get(TURN);
+      holder.onsuccess = () => {
+        if (holder.result !== this.turn) {
+          lost = true;
+          transaction.abort();
+          return;
+        }
+        parts.forEach((entries, name) => store.put(entries, name));
+        transaction.commit?.();
+      };
     });
   }
 

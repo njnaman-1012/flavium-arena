@@ -7,7 +7,8 @@ import { addFestival } from '../tests/festival';
 // Fills the Firestore emulator of this computer with invented data, as its owner. The rules
 // are tested in tests/firestore.test.ts; here the question is what a phone shows.
 
-const ROOT = 'projects/demo-flavium/databases/(default)/documents';
+// The debug build of Android asks the emulator for the project it was built with.
+const ROOT = `projects/${process.env.EMULATED_PROJECT ?? 'demo-flavium'}/databases/(default)/documents`;
 const OWNER = { Authorization: 'Bearer owner' };
 let rev = 0;
 
@@ -47,11 +48,11 @@ export async function write(rows: Change[]): Promise<void> {
   }
 }
 
-export async function startFestival(): Promise<void> {
+export async function startFestival(fill = addFestival): Promise<void> {
   await fetch(`http://127.0.0.1:8080/emulator/v1/${ROOT}`, { method: 'DELETE', headers: OWNER });
   rev = 0;
   const db = new LocalDb();
-  addFestival(db);
+  fill(db);
   await write(TABLES.flatMap((table) => db.all(table).map((row) =>
     change(table, SCHEMA[table].key.map((k) => row[k]).join('|'), row))));
 }

@@ -1,4 +1,5 @@
-import { Disk, type Parts } from './disk';
+import { Disk, NotMyTurn, type Parts } from './disk';
+import { Journal, type SmallStorage, type Step } from './journal';
 import {
   BELONGS_TO, foldCase, isTable, keyOf, NEVER_STORED, SCHEMA, TABLES, type Row, type TableName,
   type Value,
@@ -37,6 +38,11 @@ export interface Known {
 }
 
 const CAPTURE = 'capture';
+/** The number of the newest note of the journal that is included in what is stored. */
+const NOTED = 'noted';
+const ELSEWHERE = 'Flavium Arena is open in another tab. Continue there.';
+const NO_SPACE = 'This device has no space left, so the change was not made. Free some space and '
+  + 'try again.';
 
 const id = (table: string, key: string): string => `${table}:${key}`;
 
@@ -62,6 +68,9 @@ export class LocalDb {
   /** The parts that changed since they were last handed to the disk. */
   private touched = new Set<string>();
   private unsaved: Parts = new Map();
+  private journal: Journal | null = null;
+  /** The rows that the person changed in the running transaction, as "table:key". */
+  private own = new Set<string>();
   private capturing = true;
   private disk: Disk | null = null;
   private saving: Promise<void> = Promise.resolve();
@@ -79,8 +88,16 @@ export class LocalDb {
     }
   }
 
-  static async open(name: string): Promise<LocalDb> {
-    const disk = await Disk.open(name);
+  /**
+   * The database of this device. Carries out again what the person changed just before the app
+   * was closed. Another tab that still has it open cannot change or store anything from now on.
+   */
+  static async open(name: string, storage: SmallStorage | undefined = globalThis.localStorage,
+  ): Promise<LocalDb> {
+    const turn = `${Date.now()}-${Math.random()}`;
+    const disk = await Disk.open(name, turn);
+    const journal = storage ? new Journal(name, storage, turn) : null;
+    journal?.take();
     const db = new LocalDb();
     for (const [part, entries] of await disk.load()) {
       const [kind, table = ''] = part.split(':');
@@ -97,6 +114,8 @@ export class LocalDb {
       }
     }
     db.disk = disk;
+    db.journal = journal;
+    db.repeat();
     return db;
   }
 
@@ -123,7 +142,7 @@ export class LocalDb {
   /** Everything inside happens together; if it throws, nothing of it happened. */
   transaction<T>(work: () => T): T {
     if (this.closed) {
-      throw new NotYetError('Flavium Arena is open in another tab. Continue there.');
+      throw new NotYetError(ELSEWHERE);
     }
     if (this.failure) {
       throw new NotYetError(this.failure);
@@ -135,7 +154,9 @@ export class LocalDb {
     try {
       const result = work();
       if (!outer) {
+        this.note();
         this.undo = null;
+        this.own.clear();
         this.store();
       }
       return result;
@@ -146,6 +167,7 @@ export class LocalDb {
       if (!outer) {
         this.undo = null;
         this.touched.clear();
+        this.own.clear();
       }
       throw error;
     }
@@ -356,6 +378,7 @@ export class LocalDb {
     if (!this.recording()) {
       return;
     }
+    this.own.add(id(table, key));
     const seq = this.number('seq') + 1;
     this.setNumber('seq', seq);
     const line: Queued = parent ? { seq, table, key, deleted, parent } : { seq, table, key, deleted };
@@ -457,6 +480,56 @@ export class LocalDb {
     }
   }
 
+  /**
+   * Notes the person's own changes before anything else can happen. With it goes what the
+   * server had of each row, so that the change is still sent as a change of that version.
+   */
+  private note(): void {
+    if (this.own.size === 0 || !this.journal) {
+      return;
+    }
+    if (!this.journal.isMine()) {
+      throw new NotYetError(ELSEWHERE);
+    }
+    const n = this.number(NOTED) + 1;
+    this.put('state', this.state, NOTED, n);
+    const steps: Step[] = ['seq', CAPTURE, 'link'].map((name) => ['state', name, this.state.get(name)]);
+    for (const row of this.own) {
+      const at = row.indexOf(':');
+      const [table, key] = [row.slice(0, at) as TableName, row.slice(at + 1)];
+      steps.push([`rows:${table}`, key, this.get(table, key)],
+        [`revs:${table}`, key, this.known(table, key)], ['outbox', row, this.outbox.get(row)]);
+    }
+    try {
+      this.journal.add({ n, steps });
+    } catch {
+      throw new NotYetError(NO_SPACE);
+    }
+  }
+
+  /** Carries out what was noted but not stored before the app was closed. */
+  private repeat(): void {
+    const done = this.number(NOTED);
+    this.journal?.crossOut(done);
+    const notes = this.journal?.open() ?? [];
+    for (const { n, steps } of notes) {
+      for (const [part, key, value] of steps) {
+        const [kind, table] = part.split(':') as [string, TableName];
+        // JSON has no "undefined": a removed entry comes back as null.
+        if (kind === 'rows') {
+          this.place(table, key, (value as Row | null) ?? undefined);
+        } else if (value === undefined || value === null) {
+          this.part(part).delete(key);
+        } else {
+          this.part(part).set(key, value);
+        }
+        this.touched.add(part);
+      }
+      this.state.set(NOTED, n);
+    }
+    this.store();
+  }
+
   /** Hands the finished transaction to the disk and tells the screens. */
   private store(): void {
     if (this.touched.size === 0) {
@@ -472,10 +545,12 @@ export class LocalDb {
       }
       this.saving = this.saving.then(() => {
         const parts = this.unsaved;
+        const noted = this.number(NOTED);
         this.unsaved = new Map();
-        return parts.size === 0 || this.failure ? undefined : disk.write(parts);
-      }).catch(() => {
-        this.failure = 'This device could not store the last change. Free some space, then '
+        return parts.size === 0 || this.failure ? undefined
+          : disk.write(parts).then(() => this.journal?.crossOut(noted));
+      }).catch((error: unknown) => {
+        this.failure = error instanceof NotMyTurn ? ELSEWHERE : 'This device could not store the last change. Free some space, then '
           + 'close the app and open it again.';
         this.tell();
       });

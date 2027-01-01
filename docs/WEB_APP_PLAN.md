@@ -1,7 +1,8 @@
 # Flavium Arena for iPhone: web app plan
 
-Status: stage 1 approved on 1 January 2027, logos as option A. Nothing in the live Firebase
-project has been changed. Each later stage waits for its own approval.
+Status: stages 1 and 2 are built (1 January 2027), logos as option A. Android 2.1 is planned but
+**not built**. Nothing in the live Firebase project has been changed. Each later stage waits for
+its own approval.
 
 ## 1. In short
 
@@ -60,6 +61,24 @@ Points that need care:
   time; the other says so.
 - **Safari and the Home Screen app are two devices** to iOS, with separate storage. Logging in
   to one signs the other out.
+
+### A change can never be lost by closing the app
+
+Safari writes to its database a moment later, and a page that is closed in that moment loses what
+was not written yet. On Android this cannot happen: SQLite writes before the button is released.
+
+The web app therefore writes every change of the person twice. First as a short **note** in a
+storage that is written at once, before the screen shows the change. Then into the database. Only
+when the database has it is the note crossed out. At the next opening, notes that are left over are
+done again, in their order, exactly once.
+
+- Tested by closing and reloading at the worst moments, with storage that is full or slow, and in
+  a normal (not private) WebKit window.
+- If the phone refuses even the note (storage full), the person gets a message instead of "saved".
+- A very large import (above about 1 MB) has no note. It says "saved" only after the database has
+  everything.
+- What no app can promise: that an iPhone keeps the last moment when its battery is pulled or iOS
+  itself crashes. A real iPhone is tested in stage 7.
 
 ### The three things you asked about
 
@@ -162,7 +181,8 @@ before it has sent the reopening, the server sees only the deletion, and rule 6a
 Android 1.0 and 2.0 then try to put a set or history line back before its match is back. That
 fails, and is tried again and again: **nothing that phone saves afterwards would be sent.**
 
-Android 2.1 therefore gets three small corrections, which the web app has from the start:
+Android 2.1 (stage 6, **not built yet**) therefore gets three small corrections, which the web app
+has from the start:
 
 - deleting waits until the reopening has reached the server;
 - a goal or set that was removed *before* a result became official is sent before that result,
@@ -340,11 +360,11 @@ visitors**. They see a new logo after the next renewal; organisers see it at onc
 **When a registration is removed or rejected**, its logo is no longer shown, and it leaves
 Hosting at the next renewal.
 
-**Android update (2.1).** It contains:
+**Android update (2.1): a stage of its own, stage 6. Not built yet.** It contains:
 
 - showing the shared logos, from the same list and files;
 - sending a chosen logo to the new place, also for logos already chosen on that phone;
-- its version in the device name, and the two sync corrections (section 6);
+- its version in the device name, and the three corrections for official fixtures (section 6);
 - saved logos for offline use, no change to the database that could touch existing data.
 
 Same key, same application id, installs over 1.0 and 2.0. Phones on 2.0 keep showing initials.
@@ -355,11 +375,11 @@ is not a JPEG.
 
 ## 10. Security
 
-"Stage" is where it is built; everything is tested again in stage 6.
+"Stage" is where it is built; everything is tested again in stage 7.
 
 | Topic | How | Stage | How it is tested |
 |---|---|---|---|
-| **Rule enforcement** | The server checks every change; the app's own checks are only for friendly messages. The web app gets no special right | 1, 6 | Changes sent past the app, straight to the emulator, are refused |
+| **Rule enforcement** | The server checks every change; the app's own checks are only for friendly messages. The web app gets no special right | 1, 7 | Changes sent past the app, straight to the emulator, are refused |
 | **Roles** | The role comes from the account on the server, never from the phone. The same permission table as Android | 1, 3 | Each role tries allowed and forbidden actions; a person without an account tries everything |
 | **Data validation** | Same limits as Android on every form; the local database refuses impossible rows; the rules check the shape of a row | 1, 3, 5 | Wrong, empty, too long and doubled values; the Android validation tests, rewritten |
 | **Student privacy** | Phone numbers only for organisers who may see them. Visitors' phones do not even store who scores a match. No analytics, no tracking, no outside fonts. Errors are not sent anywhere | 1, 2, 5 | Search the visitor's whole storage and the public file for phone numbers, emails and accounts |
@@ -370,11 +390,11 @@ is not a JPEG.
 | **CSV injection** | Exported cells that start with `=`, `+`, `-`, `@` get an apostrophe, as on Android. Imported files are read as text; size and rows are limited | 5 | The Android tests, rewritten, and a damaged and a huge Excel file |
 | **Clickjacking** | No other site may show the app in a frame | 1 | A page tries to frame it |
 | **Security headers** | Content policy, no framing, no type guessing, no referrer, no camera, microphone or location, HTTPS only | 1 | Headers read from a local server that uses the same settings file (the Hosting emulator leaves them out on Windows); once more on the real address after launch |
-| **No secrets** | The Firebase web key is public by design; the rules protect the data. No service account, no password in the code. In stage 1 the app can reach only the emulators | 1 | A check searches the code and the finished app for keys and the real project |
+| **No secrets** | The Firebase web key is public by design; the rules protect the data. No service account, no password in the code. Until the launch the app can reach only the emulators | 1 | A check searches the code and the finished app for keys and the real project |
 | **Activity log** | The same log and score history, written in the person's own name. The rules let nobody change a line | 1, 3, 4 | Try to change, forge and delete a line |
 | **Dependency checks** | Few packages, exact versions, a lock file, no install scripts. `npm audit` in the check command | 1 | The check fails on a known serious problem |
-| **App Check** | See below | 6, 7 | See below |
-| **Backup and restore** | See below | 5, 6 | See below |
+| **App Check** | See below | 6 to 8 | See below |
+| **Backup and restore** | See below | 5, 7 | See below |
 
 ### App Check
 
@@ -431,13 +451,14 @@ I stop after each stage, show you the result, and wait for your "yes".
 | 3. Login and management | Accounts, branches, sports, categories, registrations with logos, fixtures, clearing at logout | Every role, allowed and refused actions |
 | 4. Scoring | All six ways of scoring, heats and finals, official results | The Android scoring tests, rewritten |
 | 5. Files | PDF, CSV, Excel, flexible import, public file, backup and restore | The same files give the same result as Android |
-| 6. Android 2.1, rules, side by side | The Android update; the new rules on the emulators; both apps for each role; App Check trial | Your feature-by-feature pass and fail list |
-| 7. Launch | Everyone on 2.1, rules live, then the link and install steps | Each step only after your "yes" |
+| 6. Android 2.1 (**not built yet**) | The fix for official fixtures (section 6), the version in the device name, for example `Pixel 7a (app 2.1)`, and shared logos (section 9). Same key and application id, no change that touches existing data | Every Android test, new tests for each correction, an update over 2.0 with unsent changes, 2.0 and 2.1 side by side, all on emulators |
+| 7. Rules, side by side | The new rules on the emulators; both apps for each role; a real iPhone; App Check trial | Your feature-by-feature pass and fail list |
+| 8. Launch | Everyone on 2.1, rules live, then the link and install steps | Each step only after your "yes" |
 
 **Testing.** All work uses the Firebase emulators, never your live data. The Android tests for
 scoring, standings, medals, names and import are rewritten with the same inputs and expected
 results, so that both apps calculate the same. Automatic screen tests run in WebKit, the
-engine of Safari. That is close to an iPhone but not one: **stage 6 needs a real iPhone** for
+engine of Safari. That is close to an iPhone but not one: **stage 7 needs a real iPhone** for
 installing, sharing files, the keyboard and offline use.
 
 **Afterwards.** A change to scoring or rules must be made in both apps. The shared test cases
@@ -448,8 +469,9 @@ show when one was forgotten.
 | When | What |
 |---|---|
 | Done | Approval of stage 1, and option A for logos |
-| Stage 6 | Somebody with an iPhone for about an hour; an Android phone for the 2.1 and App Check trial |
-| Before stage 7 | Every organiser on 2.1; a "yes" for the rules; a "yes" to add a *Web app* and *Hosting* to the Firebase project. The address would be `flavium-arena.web.app`, if it is free |
+| Stage 6 | A "yes" to build Android 2.1, and another one before it goes to anybody |
+| Stage 7 | Somebody with an iPhone for about an hour; an Android phone for the App Check trial |
+| Before stage 8 | Every organiser on 2.1; a "yes" for the rules; a "yes" to add a *Web app* and *Hosting* to the Firebase project. The address would be `flavium-arena.web.app`, if it is free |
 | Before the festival | The decision about Blaze |
 
 ## Sources

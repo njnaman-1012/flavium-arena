@@ -42,5 +42,5 @@ export default defineConfig({
   // iOS 16.4 is the oldest version that is supported. Nothing is written into the page itself,
   // so the content policy can forbid scripts and styles there.
   build: { target: 'safari16.4', assetsInlineLimit: 0, modulePreload: { polyfill: false } },
-  server: { port: 5173, strictPort: true },
+  server: { port: 5173, strictPort: true, fs: { allow: ['.', '../app/src/main/assets'] } },
 });

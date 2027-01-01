@@ -16,7 +16,7 @@ const colour = (value, icon) => {
 for (const file of readdirSync(from).filter((name) => /^(ic|ill)_.*\.xml$/.test(name))) {
   const xml = readFileSync(new URL(file, from), 'utf8');
   const icon = file.startsWith('ic_');
-  const size = /viewportWidth="([\d.]+)"/.exec(xml)[1];
+  const [width, height] = ['Width', 'Height'].map((side) => new RegExp(`viewport${side}="([\\d.]+)"`).exec(xml)[1]);
   const paths = [...xml.matchAll(/<path([\s\S]*?)\/>/g)].map(([, attributes]) => {
     const get = (name) => new RegExp(`android:${name}="([^"]*)"`).exec(attributes)?.[1];
     const stroke = colour(get('strokeColor'), icon);
@@ -29,7 +29,7 @@ for (const file of readdirSync(from).filter((name) => /^(ic|ill)_.*\.xml$/.test(
       .map(([, d, fill]) => (fill === 'none' ? { d } : { d, filled: true }));
   } else {
     writeFileSync(new URL(file.slice(4).replace('.xml', '.svg'), pictures),
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}">${paths.join('')}</svg>\n`);
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">${paths.join('')}</svg>\n`);
   }
 }
 writeFileSync(new URL('../src/ui/icons.json', import.meta.url), `${JSON.stringify(icons, null, 1)}\n`);
