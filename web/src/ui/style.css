@@ -1,0 +1,119 @@
+/* The colours and sizes of the Android app (res/values/colors.xml and themes.xml). */
+:root {
+  --primary: #4b35d9;
+  --primary-soft: #e1e2fa;
+  --lavender: #ecebfb;
+  --text: #1b1b2b;
+  --text-2: #6e6e80;
+  --hint: #b7b7c6;
+  --stroke: #e6e6ee;
+  --teal: #2fa7a6;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; margin: 0; }
+
+html, body { height: 100%; }
+
+body {
+  background: #fff;
+  color: var(--text);
+  font: 0.875rem/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+main { flex: 1; overflow-y: auto; padding: 20px; }
+main.inner { padding: 4px 20px calc(20px + env(safe-area-inset-bottom)); }
+
+h1 { font-size: 1.5rem; line-height: 1.25; }
+h2 { font-size: 1.125rem; }
+
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
+
+.icon { width: 24px; height: 24px; flex: none; }
+.icon path {
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.icon .filled { fill: currentColor; stroke: none; }
+
+nav {
+  display: flex;
+  border-top: 1px solid var(--stroke);
+  background: #fff;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+nav a {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 10px 0; color: var(--text-2); font-size: 0.75rem; font-weight: 500; text-decoration: none;
+}
+nav a[aria-current] { color: var(--primary); font-weight: 700; }
+
+header { display: flex; align-items: center; gap: 8px; padding: 6px 8px; min-height: 56px; }
+header button { width: 44px; height: 44px; display: grid; place-items: center; }
+header h1 { font-size: 1.125rem; }
+
+.banner { background: #fff3cd; color: #664d03; padding: 8px 16px; font-size: 0.8125rem; }
+.update { background: var(--primary); color: #fff; padding: 12px 16px; font-weight: 700; }
+
+.person { display: flex; align-items: center; gap: 14px; }
+h1 + .person { margin: 16px 0 12px; }
+.person small { display: block; color: var(--primary); font-size: 0.8125rem; margin-top: 2px; }
+.person strong { font-size: 1rem; }
+.avatar {
+  width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: var(--primary); color: #fff; font-size: 1.25rem; font-weight: 700;
+}
+.avatar.small { width: 44px; height: 44px; font-size: 1.0625rem; }
+.greeting { font-size: 1.25rem; }
+
+.banner-card {
+  display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  min-height: 132px; margin: 16px 0 10px; padding: 18px; border-radius: 14px; color: #fff;
+  background: linear-gradient(90deg, var(--teal), #7adad3);
+}
+.banner-card small { font-size: 0.6875rem; font-weight: 700; }
+.banner-card strong { font-size: 1.125rem; }
+.banner-card span { font-size: 0.75rem; }
+
+.tiles { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tiles li {
+  display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0;
+  padding: 20px 12px 18px; border: 1px solid var(--stroke); border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.tiles strong { margin-top: 12px; }
+.tiles span { margin-top: 3px; color: var(--primary); font-size: 0.75rem; font-weight: 700; }
+
+.row {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 8px 0;
+  border-bottom: 1px solid var(--stroke); text-align: left; font-size: 0.9375rem;
+}
+.row span { flex: 1; }
+.row em { font-style: normal; color: var(--text-2); font-size: 0.8125rem; }
+
+.soft-card { background: var(--lavender); border-radius: 14px; padding: 16px; }
+.soft-card p { margin-top: 8px; }
+.note, .empty { color: var(--text-2); margin-top: 14px; }
+.version { color: var(--hint); font-size: 0.75rem; margin-top: 16px; }
+
+.message {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  text-align: center;
+}
+.message p { color: var(--text-2); max-width: 32ch; }
+.primary {
+  min-height: 56px; padding: 0 32px; border-radius: 28px; background: var(--primary); color: #fff;
+  font-size: 0.9375rem; font-weight: 700;
+}

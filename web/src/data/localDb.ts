@@ -1,0 +1,515 @@
+import { Disk, type Parts } from './disk';
+import {
+  BELONGS_TO, foldCase, isTable, keyOf, NEVER_STORED, SCHEMA, TABLES, type Row, type TableName,
+  type Value,
+} from './schema';
+
+/** A row that the rules of the database do not allow, such as a second sport of one name. */
+export class ConstraintError extends Error {
+  constructor(message: string,
+    /** The row that is referred to does not exist here (yet). */
+    readonly missingParent: boolean = false) {
+    super(message);
+  }
+}
+
+/** Something the person has to wait for; the message can be shown as it is. */
+export class NotYetError extends Error {}
+
+/** One line of the queue: a row that the server has not confirmed yet. */
+export interface Queued {
+  /** Grows with each change, so a row that changed again has a new number. */
+  seq: number;
+  table: TableName;
+  key: string;
+  deleted: boolean;
+  /** For a removed set, goal and so on: the row it belonged to, as "table:key". */
+  parent?: string;
+}
+
+/** What is known about the server's version of a row. */
+export interface Known {
+  rev: number;
+  /** See sync/change.ts: 0 reduced for visitors, 1 public copy, 2 complete. */
+  level: 0 | 1 | 2;
+  /** The server holds this fixture or event as an official result. */
+  official?: true;
+}
+
+const CAPTURE = 'capture';
+
+const id = (table: string, key: string): string => `${table}:${key}`;
+
+/**
+ * The local database: what every screen reads and writes, with or without a connection.
+ *
+ * All rows are held in memory, so reading is immediate; IndexedDB keeps them between runs.
+ * A change is checked against the same rules as on Android (references, unique names,
+ * allowed values) and happens completely or not at all. While the device is connected,
+ * every change is also put in a queue for the server. That happens here, in one place, so no
+ * screen can forget it.
+ */
+export class LocalDb {
+  private readonly tables = new Map<TableName, Map<string, Row>>();
+  /** For each unique rule of each table: the combination of values, and who has it. */
+  private readonly taken = new Map<TableName, Map<string, string>[]>();
+  private readonly outbox = new Map<string, Queued>();
+  private readonly revs = new Map<TableName, Map<string, Known>>();
+  private readonly state = new Map<string, number>();
+
+  /** How to undo the steps of the running transaction, oldest first. */
+  private undo: (() => void)[] | null = null;
+  /** The parts that changed since they were last handed to the disk. */
+  private touched = new Set<string>();
+  private unsaved: Parts = new Map();
+  private capturing = true;
+  private disk: Disk | null = null;
+  private saving: Promise<void> = Promise.resolve();
+  private closed = false;
+  private changeCount = 0;
+  private readonly listeners = new Set<() => void>();
+  private failure: string | null = null;
+
+  /** An empty database in memory only (used by tests). See open() for the real one. */
+  constructor() {
+    for (const table of TABLES) {
+      this.tables.set(table, new Map());
+      this.revs.set(table, new Map());
+      this.taken.set(table, SCHEMA[table].unique.map(() => new Map()));
+    }
+  }
+
+  static async open(name: string): Promise<LocalDb> {
+    const disk = await Disk.open(name);
+    const db = new LocalDb();
+    for (const [part, entries] of await disk.load()) {
+      const [kind, table = ''] = part.split(':');
+      for (const [key, value] of entries) {
+        if (kind === 'outbox') {
+          db.outbox.set(key, value as Queued);
+        } else if (kind === 'state') {
+          db.state.set(key, value as number);
+        } else if (isTable(table) && kind === 'revs') {
+          db.revs.get(table)!.set(key, value as Known);
+        } else if (isTable(table)) {
+          db.place(table, key, value as Row);
+        }
+      }
+    }
+    db.disk = disk;
+    return db;
+  }
+
+  // ------------------------------------------------------------------ reading
+
+  get(table: TableName, key: string): Row | undefined {
+    return this.rowsOf(table).get(key);
+  }
+
+  all(table: TableName): Row[] {
+    return [...this.rowsOf(table).values()];
+  }
+
+  where(table: TableName, test: (row: Row) => boolean): Row[] {
+    return this.all(table).filter(test);
+  }
+
+  count(table: TableName): number {
+    return this.rowsOf(table).size;
+  }
+
+  // ------------------------------------------------------------------ writing
+
+  /** Everything inside happens together; if it throws, nothing of it happened. */
+  transaction<T>(work: () => T): T {
+    if (this.closed) {
+      throw new NotYetError('Flavium Arena is open in another tab. Continue there.');
+    }
+    if (this.failure) {
+      throw new NotYetError(this.failure);
+    }
+    const outer = this.undo;
+    const steps = outer ?? [];
+    const start = steps.length;
+    this.undo = steps;
+    try {
+      const result = work();
+      if (!outer) {
+        this.undo = null;
+        this.store();
+      }
+      return result;
+    } catch (error) {
+      while (steps.length > start) {
+        steps.pop()!();
+      }
+      if (!outer) {
+        this.undo = null;
+        this.touched.clear();
+      }
+      throw error;
+    }
+  }
+
+  insert(table: TableName, values: Row): void {
+    const row: Record<string, Value> = {};
+    for (const [name, column] of Object.entries(SCHEMA[table].columns)) {
+      if (column.default !== undefined) {
+        row[name] = column.default;
+      }
+    }
+    Object.assign(row, values);
+    const key = keyOf(table, row);
+    this.transaction(() => {
+      if (this.get(table, key)) {
+        throw new ConstraintError(`${table} already has the row ${key}`);
+      }
+      this.check(table, key, row);
+      this.place(table, key, row);
+      this.queue(table, key, false);
+    });
+  }
+
+  /** Changes the given columns of a row. False when there is no such row. */
+  update(table: TableName, key: string, values: Row): boolean {
+    const before = this.get(table, key);
+    if (!before) {
+      return false;
+    }
+    const row = { ...before, ...values };
+    this.transaction(() => {
+      if (keyOf(table, row) !== key) {
+        throw new ConstraintError(`The key of a row in ${table} cannot change`);
+      }
+      this.check(table, key, row);
+      if (this.recording() && row.is_final === 1 && before.is_final === 0
+          && this.known(table, key)?.official && this.hasQueuedRemovalUnder(id(table, key))) {
+        throw new NotYetError(WAIT_FOR_REOPENING);
+      }
+      this.place(table, key, row);
+      this.queue(table, key, false);
+    });
+    return true;
+  }
+
+  /** Removes a row and the rows that belong to it. False when there is no such row. */
+  delete(table: TableName, key: string): boolean {
+    const row = this.get(table, key);
+    if (!row) {
+      return false;
+    }
+    this.transaction(() => {
+      if (this.recording() && this.known(table, key)?.official) {
+        // The server still has this as an official result, which must be reopened first. If
+        // only the removal were sent, the reopening before it would never be seen.
+        throw new NotYetError(WAIT_FOR_REOPENING);
+      }
+      for (const child of TABLES) {
+        for (const reference of SCHEMA[child].references) {
+          if (reference.table !== table) {
+            continue;
+          }
+          for (const [childKey, childRow] of [...this.rowsOf(child)]) {
+            if (childRow[reference.column] !== key) {
+              continue;
+            }
+            if (!reference.cascade) {
+              throw new ConstraintError(`${child} still uses this row of ${table}`);
+            }
+            this.delete(child, childKey);
+          }
+        }
+      }
+      this.place(table, key, undefined);
+      const link = BELONGS_TO[table];
+      this.queue(table, key, true, link && id(link.table, String(row[link.column])));
+    });
+    return true;
+  }
+
+  /** Empties every shared table and everything known about the server's rows. */
+  clear(): void {
+    this.transaction(() => {
+      for (const table of TABLES) {
+        for (const key of [...this.rowsOf(table).keys()]) {
+          this.place(table, key, undefined);
+        }
+      }
+      for (const key of [...this.outbox.keys()]) {
+        this.put('outbox', this.outbox, key, undefined);
+      }
+      this.revs.forEach((revs, table) => {
+        for (const key of [...revs.keys()]) {
+          this.put(`revs:${table}`, revs, key, undefined);
+        }
+      });
+    });
+  }
+
+  // ------------------------------------------------------------------ the queue
+
+  /** Runs without queuing: for what comes from the server. */
+  withoutQueue<T>(work: () => T): T {
+    const before = this.capturing;
+    this.capturing = false;
+    try {
+      return work();
+    } finally {
+      this.capturing = before;
+    }
+  }
+
+  queued(): Queued[] {
+    return [...this.outbox.values()];
+  }
+
+  queueLine(table: TableName, key: string): Queued | undefined {
+    return this.outbox.get(id(table, key));
+  }
+
+  pendingCount(): number {
+    return this.outbox.size;
+  }
+
+  /** Takes a line off the queue. With seq: only if the row has not changed again since. */
+  unqueue(table: TableName, key: string, seq?: number): void {
+    const line = this.queueLine(table, key);
+    if (line && (seq === undefined || line.seq === seq)) {
+      this.transaction(() => this.put('outbox', this.outbox, id(table, key), undefined));
+    }
+  }
+
+  known(table: TableName, key: string): Known | undefined {
+    return this.revs.get(table)!.get(key);
+  }
+
+  setKnown(table: TableName, key: string, known: Known | undefined): void {
+    this.transaction(() => this.put(`revs:${table}`, this.revs.get(table)!, key, known));
+  }
+
+  number(name: string): number {
+    return this.state.get(name) ?? 0;
+  }
+
+  numbers(): string[] {
+    return [...this.state.keys()];
+  }
+
+  setNumber(name: string, value: number | undefined): void {
+    if (this.state.get(name) !== value) {
+      this.transaction(() => this.put('state', this.state, name, value));
+    }
+  }
+
+  isCapturing(): boolean {
+    return this.number(CAPTURE) === 1;
+  }
+
+  setCapturing(on: boolean): void {
+    this.setNumber(CAPTURE, on ? 1 : 0);
+  }
+
+  // ------------------------------------------------------------------ for the screens
+
+  /** Called after each finished change. Returns how to stop. */
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  /** A number that is different after each change. */
+  version = (): number => this.changeCount;
+
+  /**
+   * Resolves when everything changed so far is on the device; rejects if that failed. A form
+   * waits for this before it says that something is saved.
+   */
+  async saved(): Promise<void> {
+    await this.saving;
+    if (this.failure) {
+      throw new NotYetError(this.failure);
+    }
+  }
+
+  /** Why nothing can be stored any more, or null. */
+  problem(): string | null {
+    return this.failure;
+  }
+
+  async close(): Promise<void> {
+    this.closed = true;
+    await this.saving;
+    this.disk?.close();
+  }
+
+  // ------------------------------------------------------------------ inside
+
+  private rowsOf(table: TableName): Map<string, Row> {
+    return this.tables.get(table)!;
+  }
+
+  private recording(): boolean {
+    return this.capturing && this.isCapturing();
+  }
+
+  private queue(table: TableName, key: string, deleted: boolean, parent?: string): void {
+    if (!this.recording()) {
+      return;
+    }
+    const seq = this.number('seq') + 1;
+    this.setNumber('seq', seq);
+    const line: Queued = parent ? { seq, table, key, deleted, parent } : { seq, table, key, deleted };
+    this.put('outbox', this.outbox, id(table, key), line);
+  }
+
+  private hasQueuedRemovalUnder(parent: string): boolean {
+    return this.queued().some((line) => line.deleted && line.parent !== undefined
+      && (line.parent === parent || this.parentOf(line.parent) === parent));
+  }
+
+  /** The row that the row "table:key" belongs to, also when it is already removed. */
+  parentOf(row: string): string | undefined {
+    const split = row.indexOf(':');
+    const table = row.slice(0, split) as TableName;
+    const link = BELONGS_TO[table];
+    if (!link) {
+      return undefined;
+    }
+    const here = this.get(table, row.slice(split + 1));
+    return here ? id(link.table, String(here[link.column])) : this.outbox.get(row)?.parent;
+  }
+
+  /** Puts a row (or its absence) in place and remembers how to take it back. */
+  private place(table: TableName, key: string, row: Row | undefined): void {
+    const before = this.rowsOf(table).get(key);
+    this.swap(table, key, before, row);
+    if (this.undo) {
+      this.undo.push(() => {
+        this.swap(table, key, row, before);
+      });
+      this.touched.add(`rows:${table}`);
+    }
+  }
+
+  private swap(table: TableName, key: string, from: Row | undefined, to: Row | undefined): void {
+    const taken = this.taken.get(table)!;
+    SCHEMA[table].unique.forEach((rule, i) => {
+      const old = from && combination(rule, from);
+      const now = to && combination(rule, to);
+      if (old && taken[i]!.get(old) === key) {
+        taken[i]!.delete(old);
+      }
+      if (now) {
+        taken[i]!.set(now, key);
+      }
+    });
+    if (to) {
+      this.rowsOf(table).set(key, to);
+    } else {
+      this.rowsOf(table).delete(key);
+    }
+  }
+
+  private put<T>(part: string, map: Map<string, T>, key: string,
+    value: T | undefined): void {
+    const before = map.get(key);
+    const set = (v: T | undefined) => (v === undefined ? map.delete(key) : map.set(key, v));
+    set(value);
+    this.undo?.push(() => set(before));
+    this.touched.add(part);
+  }
+
+  private check(table: TableName, key: string, row: Row): void {
+    const rules = SCHEMA[table];
+    for (const name of NEVER_STORED) {
+      if (name in row) {
+        throw new ConstraintError(`${table} must not contain ${name}`);
+      }
+    }
+    for (const [name, column] of Object.entries(rules.columns)) {
+      const value = row[name];
+      if (value === null || value === undefined) {
+        if (!column.nullable || value === undefined) {
+          throw new ConstraintError(`${table}.${name} is missing`);
+        }
+      } else if (column.type === 'text' ? typeof value !== 'string' : !Number.isSafeInteger(value)) {
+        throw new ConstraintError(`${table}.${name} has the wrong kind of value`);
+      } else if (column.oneOf && !column.oneOf.includes(value as string)) {
+        throw new ConstraintError(`${table}.${name} cannot be ${value}`);
+      }
+    }
+    if (rules.check && !rules.check(row)) {
+      throw new ConstraintError(`This row of ${table} is not possible`);
+    }
+    rules.unique.forEach((rule, i) => {
+      const wanted = combination(rule, row);
+      const holder = wanted && this.taken.get(table)![i]!.get(wanted);
+      if (holder !== undefined && holder !== null && holder !== key) {
+        throw new ConstraintError(`${table} already has this ${rule.columns.join(' and ')}`);
+      }
+    });
+    for (const reference of rules.references) {
+      const parent = row[reference.column];
+      if (parent !== null && !this.get(reference.table, String(parent))) {
+        throw new ConstraintError(
+          `${table}.${reference.column} refers to a row that is not here`, true);
+      }
+    }
+  }
+
+  /** Hands the finished transaction to the disk and tells the screens. */
+  private store(): void {
+    if (this.touched.size === 0) {
+      return;
+    }
+    this.changeCount++;
+    const disk = this.disk;
+    if (disk) {
+      // The parts as they are now, at the end of a transaction. While an earlier write is still
+      // running, several changes are collected and then stored together.
+      for (const part of this.touched) {
+        this.unsaved.set(part, [...this.part(part)]);
+      }
+      this.saving = this.saving.then(() => {
+        const parts = this.unsaved;
+        this.unsaved = new Map();
+        return parts.size === 0 || this.failure ? undefined : disk.write(parts);
+      }).catch(() => {
+        this.failure = 'This device could not store the last change. Free some space, then '
+          + 'close the app and open it again.';
+        this.tell();
+      });
+    }
+    this.touched.clear();
+    this.tell();
+  }
+
+  private part(name: string): Map<string, unknown> {
+    const [kind, table] = name.split(':') as [string, TableName];
+    return kind === 'outbox' ? this.outbox : kind === 'state' ? this.state
+      : kind === 'revs' ? this.revs.get(table)! : this.rowsOf(table);
+  }
+
+  private tell(): void {
+    this.listeners.forEach((listener) => listener());
+  }
+}
+
+const WAIT_FOR_REOPENING = 'This result was official. That it has been reopened has not reached '
+  + 'the server yet. Try again when you are online.';
+
+/** The values of a unique rule as one text, or null when the rule does not apply. */
+function combination(rule: (typeof SCHEMA)[TableName]['unique'][number], row: Row): string | null {
+  if (rule.when && !rule.when(row)) {
+    return null;
+  }
+  const values: Value[] = [];
+  for (const column of rule.columns) {
+    const value = row[column];
+    if (value === null || value === undefined) {
+      return null; // as in SQLite, rows without a value never clash
+    }
+    values.push(rule.noCase?.includes(column) ? foldCase(String(value)) : value);
+  }
+  return JSON.stringify(values);
+}
