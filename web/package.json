@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run tests/sync.test.ts tests/localDb.test.ts tests/closing.test.ts tests/privacy.test.ts tests/cloud.test.ts tests/security.test.ts tests/scoring.test.ts tests/festival.test.ts",
+    "test": "vitest run tests/sync.test.ts tests/localDb.test.ts tests/closing.test.ts tests/privacy.test.ts tests/cloud.test.ts tests/session.test.ts tests/manage.test.ts tests/access.test.ts tests/security.test.ts tests/scoring.test.ts tests/festival.test.ts",
     "test:server": "vitest run tests/firestore.test.ts",
     "test:phone": "playwright test",
     "serve": "node scripts/serve.mjs",

@@ -5,14 +5,17 @@ import {
   type MedalWin,
 } from '../scoring/medals';
 import { standings, type StandingRow } from '../scoring/standings';
+import { seesPrivate, type Account, type Viewer } from './access';
 import { RuleSet } from './rules';
 import type {
-  Branch, Category, Engine, Entry, Match, MatchEvent, Period, Registration, Round, Sport,
+  Branch, Category, Engine, Entry, LogLine, Match, MatchEvent, Period, Registration, Round, Sport,
 } from './types';
 import { isRace, winner } from './words';
 
 const text = (row: Row, column: string): string => String(row[column] ?? '');
 const int = (row: Row, column: string): number => Number(row[column] ?? 0);
+const textOrNull = (row: Row, column: string): string | null =>
+  (row[column] === null || row[column] === undefined ? null : String(row[column]));
 const intOrNull = (row: Row, column: string): number | null =>
   (row[column] === null || row[column] === undefined ? null : Number(row[column]));
 
@@ -30,8 +33,9 @@ function sorted<T>(list: T[], values: (item: T) => Sortable[]): T[] {
 const noCase = (name: string): string => name.replace(/[A-Z]/g, (c) => c.toLowerCase());
 
 /**
- * What a visitor may see of the festival, in the order of the Android app (the queries of
- * SqliteArenaRepository, MatchStore, EventStore and RegistrationStore). One object shows one
+ * The festival as the screens read it, in the order of the Android app (the queries of
+ * SqliteArenaRepository, MatchStore, EventStore, RegistrationStore and AccountStore). What a
+ * person may not see is hidden by registrationsFor() and by the screens. One object shows one
  * moment: after a change, festivalOf() makes a new one. A row whose parent has not arrived
  * yet is left out until it has.
  */
@@ -70,7 +74,8 @@ export class Festival {
 
   sports(): Sport[] {
     return this.once('sports', () => sorted(this.rows('sports', (r) => ({
-      id: text(r, 'id'), name: text(r, 'name'), templateKey: text(r, 'template_key'),
+      id: text(r, 'id'), name: text(r, 'name'), description: text(r, 'description'),
+      templateKey: text(r, 'template_key'),
     })), (s) => [noCase(s.name)]));
   }
 
@@ -100,6 +105,37 @@ export class Festival {
     return this.byId('categories', () => this.categories()).get(id);
   }
 
+  // ----- Accounts and settings: only on the device of an organiser -----
+
+  accounts(): Account[] {
+    return this.once('accounts', () => sorted(this.rows('users', (r) => {
+      const branch = this.branch(text(r, 'branch_id'));
+      const sports = this.sports().filter((s) => this.db.get('coach_sports', `${r.id}|${s.id}`));
+      return {
+        id: text(r, 'id'), name: text(r, 'name'), email: text(r, 'email'), role: text(r, 'role'),
+        active: int(r, 'active') === 1, branchId: branch?.id ?? null, branchName: branch?.name ?? '',
+        sportIds: sports.map((s) => s.id), sportNames: sports.map((s) => s.name).join(', '),
+      };
+    }), (a) => [a.name])); // capitals first, as on Android
+  }
+
+  account(id: string | null): Account | undefined {
+    return id === null ? undefined : this.byId('accounts', () => this.accounts()).get(id);
+  }
+
+  setting(name: string): boolean {
+    return this.db.get('settings', name)?.value === 1;
+  }
+
+  /** The newest 200 lines of the administrative log. */
+  log(): LogLine[] {
+    return sorted(this.db.all('admin_audit').reverse(), (r) => [-int(r, 'changed_at')]).slice(0, 200)
+      .map((r) => ({
+        id: text(r, 'id'), who: text(r, 'actor_name'), at: int(r, 'changed_at'),
+        action: text(r, 'action'), detail: text(r, 'detail'),
+      }));
+  }
+
   // ----- Registrations -----
 
   private everyRegistration(): Registration[] {
@@ -109,22 +145,40 @@ export class Festival {
       return category ? {
         id: text(r, 'id'), name: text(r, 'name'), category, branchId: branch?.id ?? null,
         branchName: branch?.name ?? '', branchCode: branch?.code ?? '', year: int(r, 'year'),
-        captain: text(r, 'contact_name'), members: text(r, 'members'),
+        teamLabel: text(r, 'team_label'), captain: text(r, 'contact_name'),
+        phone: text(r, 'contact_phone'), members: text(r, 'members'), status: text(r, 'status'),
         approved: r.status === 'APPROVED',
       } : null;
     }), (r) => [noCase(r.category.sport.name), noCase(r.category.name), noCase(r.name)]));
   }
 
   private entrant(row: Row, column: string): Registration | undefined {
-    return this.byId('registrations', () => this.everyRegistration()).get(text(row, column));
+    return this.registration(text(row, column));
   }
 
+  /** As it is stored here: for the checks of manage/, and for a form of somebody who may edit. */
+  registration(id: string): Registration | undefined {
+    return this.byId('registrations', () => this.everyRegistration()).get(id);
+  }
+
+  /** The approved entries: those that play. */
   registrations(category: string): Registration[] {
-    return this.everyRegistration().filter((r) => r.approved && r.category.id === category);
+    return this.registrationsFor(null, { category });
   }
 
-  registrationsOfBranch(branch: string): Registration[] {
-    return this.everyRegistration().filter((r) => r.approved && r.branchId === branch);
+  /** What this person may see: others than organisers only what is approved, without the phone. */
+  registrationsFor(who: Viewer, of: { category: string } | { branch: string }): Registration[] {
+    return this.everyRegistration().filter((r) =>
+      ('category' in of ? r.category.id === of.category : r.branchId === of.branch)).flatMap((r) =>
+      (seesPrivate(who, r.category.sport.id, r.branchId) ? [r] : r.approved ? [{ ...r, phone: '' }] : []));
+  }
+
+  /** The numbers on the Home tab of Faculty and Core. */
+  waiting(): { registrations: number; results: number } {
+    return {
+      registrations: this.everyRegistration().filter((r) => r.status === 'PENDING').length,
+      results: this.matches().filter((m) => m.status === 'COMPLETED' && !m.isFinal).length,
+    };
   }
 
   // ----- Matches -----
@@ -139,7 +193,8 @@ export class Festival {
         status: text(r, 'status'), scoreA: intOrNull(r, 'score_a'), scoreB: intOrNull(r, 'score_b'),
         penA: intOrNull(r, 'pen_a'), penB: intOrNull(r, 'pen_b'), scoreNote: text(r, 'score_note'),
         isFinal: int(r, 'is_final') === 1, liveLink: text(r, 'external_url'),
-        currentPeriod: int(r, 'current_period'),
+        currentPeriod: int(r, 'current_period'), assignedTo: textOrNull(r, 'assigned_to'),
+        updatedAt: int(r, 'updated_at'), updatedBy: textOrNull(r, 'updated_by'), version: int(r, 'version'),
       } : null;
     }), (m) => [m.date, m.time, m.round]));
     return category === undefined ? all : all.filter((m) => m.category.id === category);
@@ -184,7 +239,8 @@ export class Festival {
           id: text(r, 'id'), category: run, isHeat: r.stage === 'HEAT',
           heatNumber: int(r, 'heat_number'), date: text(r, 'event_date'), time: text(r, 'event_time'),
           venue: text(r, 'venue'), status: text(r, 'status'), isFinal: int(r, 'is_final') === 1,
-          entryCount: entries.get(text(r, 'id')) ?? 0,
+          entryCount: entries.get(text(r, 'id')) ?? 0, assignedTo: textOrNull(r, 'assigned_to'),
+          updatedAt: int(r, 'updated_at'), updatedBy: textOrNull(r, 'updated_by'),
         } : null;
       });
     });

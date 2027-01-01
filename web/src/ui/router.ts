@@ -55,6 +55,9 @@ export function back(parent: string): void {
   }
 }
 
+/** The id of the screen that is open now. */
+export const stepId = (): string => current.id;
+
 export function useStep(): Step {
   return useSyncExternalStore((listener) => {
     listeners.add(listener);

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { addDemoFestival } from '../tests/demoFestival';
+import { shown } from './people';
 import { lines, SCREENS, type Screen } from './screens';
 import { startFestival } from './server';
 
@@ -33,34 +34,6 @@ async function open(page: Page, { path, then = [] }: Screen): Promise<void> {
     await page.getByText(text, { exact: true }).first().click();
   }
 }
-
-/** The text on the screen from top to bottom, with the chosen values and hints of fields. */
-const shown = (page: Page) => page.evaluate(() => {
-  const text: string[] = [];
-  const read = (element: Element) => {
-    if (element.matches('.unseen, script, style, datalist')
-      || (element instanceof HTMLDialogElement && !element.open)) {
-      return;
-    }
-    if (element instanceof HTMLInputElement) {
-      text.push(element.value && element.type === 'search' ? element.value : element.placeholder);
-    } else if (element instanceof HTMLSelectElement) {
-      text.push(element.selectedOptions[0]?.text ?? '');
-    } else if (element.children.length === 0) {
-      text.push((element as HTMLElement).innerText ?? '');
-    } else {
-      for (const node of element.childNodes) {
-        if (node instanceof Element) {
-          read(node);
-        } else {
-          text.push(node.textContent ?? '');
-        }
-      }
-    }
-  };
-  read(document.querySelector('dialog[open]') ?? document.querySelector('#app')!);
-  return text.join('\n');
-});
 
 for (const screen of SCREENS) {
   test(`the same as Android: ${screen.name}`, async ({ page }) => {

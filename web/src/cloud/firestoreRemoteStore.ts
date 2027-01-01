@@ -163,12 +163,12 @@ export class FirestoreRemoteStore implements RemoteStore {
     if (!source) {
       return { source: name, upTo: rev, changes: [] }; // the person changed meanwhile
     }
-    return batch(source, (await answer(getDocsFromServer(source.query(rev)))).docs, rev);
+    return batch(source, (await ask(() => getDocsFromServer(source.query(rev)))).docs, rev);
   }
 
   async get(table: TableName, key: string): Promise<Change | null> {
     const read = async (from: typeof this.pub) => {
-      const found = await answer(getDocFromServer(doc(from, `${table}:${key}`)));
+      const found = await ask(() => getDocFromServer(doc(from, `${table}:${key}`)));
       return found.exists() ? toChange(found.data()) : null;
     };
     if (!isSplit(table)) {
@@ -186,7 +186,7 @@ export class FirestoreRemoteStore implements RemoteStore {
   }
 
   async ready(): Promise<boolean> {
-    return (await answer(getDocFromServer(this.festival))).data()?.ready === true;
+    return (await ask(() => getDocFromServer(this.festival))).data()?.ready === true;
   }
 
   /**
@@ -194,7 +194,7 @@ export class FirestoreRemoteStore implements RemoteStore {
    * empty batch says that a source has caught up. Returns how to stop.
    */
   listen(since: (source: string) => number, heard: (batch: Batch) => void,
-    failed: (message: string) => void): () => void {
+    failed: (message: string, refused: boolean) => void): () => void {
     const stops = this.questions().map((source) => {
       const from = since(source.name);
       // After an interruption the list of changes is relative to what was there before it, so
@@ -209,7 +209,7 @@ export class FirestoreRemoteStore implements RemoteStore {
           : snapshot.docChanges().filter((c) => c.type !== 'removed').map((c) => c.doc);
         whole = false;
         heard(batch(source, docs, from));
-      }, (error) => failed(explain(error.code)));
+      }, (error) => failed(explain(error.code), error.code === 'permission-denied'));
     });
     return () => stops.forEach((stop) => stop());
   }
@@ -241,11 +241,38 @@ function toChange(data: DocumentData): Change | null {
   });
 }
 
-/** Waits for Firestore, but not for ever, and turns its failures into the three known kinds. */
+/**
+ * Reads, and tries again when the connection was interrupted for a moment: Firestore gives up at
+ * the first failure, and it opens a new connection whenever somebody logs in.
+ */
+export async function ask<T>(read: () => Promise<T>): Promise<T> {
+  for (const pause of [300, 700, 1500]) {
+    try {
+      return await answer(read());
+    } catch (error) {
+      if (!(error instanceof Unavailable) || !navigator.onLine) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, pause));
+    }
+  }
+  return answer(read());
+}
+
+/**
+ * Waits for Firestore, but not for ever and not without internet, and turns its failures into
+ * the three known kinds. A logout waits for what is running, so it must not take long.
+ */
 export async function answer<T>(request: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let gone = () => {};
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Unavailable('The server did not answer in time.')), TIMEOUT);
+    gone = () => reject(new Unavailable('No connection.'));
+    if (navigator.onLine === false) {
+      gone();
+    }
+    globalThis.addEventListener?.('offline', gone);
   });
   try {
     return await Promise.race([request, late]);
@@ -260,6 +287,7 @@ export async function answer<T>(request: Promise<T>): Promise<T> {
     throw new Unavailable(explain(code));
   } finally {
     clearTimeout(timer);
+    globalThis.removeEventListener?.('offline', gone);
   }
 }
 

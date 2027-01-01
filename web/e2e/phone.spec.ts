@@ -3,31 +3,13 @@ import { createServer } from 'node:http';
 import { expect, test, type Page } from '@playwright/test';
 import { change } from '../src/sync/change';
 import { addDemoFestival } from '../tests/demoFestival';
+import { storage } from './people';
 import { SCREENS } from './screens';
 import { sport, startFestival, write } from './server';
 
 test.beforeEach(async ({ page }) => {
   await startFestival();
   await page.addInitScript(() => localStorage.setItem('welcome-seen', '1'));
-});
-
-/** Everything this site has stored on the phone, as text. */
-const storage = (page: Page) => page.evaluate(async () => {
-  const open = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  let text = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + document.cookie;
-  for (const { name } of await indexedDB.databases()) {
-    const db = await open(indexedDB.open(name!));
-    for (const store of db.objectStoreNames) {
-      const from = db.transaction(store).objectStore(store);
-      text += JSON.stringify([store, await open(from.getAllKeys())]);
-      text += JSON.stringify(await open(db.transaction(store).objectStore(store).getAll()));
-    }
-    db.close();
-  }
-  return text;
 });
 
 const ready = (page: Page) => page.evaluate(() => navigator.serviceWorker.ready.then(() => true));

@@ -11,6 +11,7 @@
   --grey: #f4f4f8;
   --stroke: #e6e6ee;
   --teal: #2fa7a6;
+  --danger: #e0303b;
   color-scheme: light;
 }
 
@@ -48,7 +49,7 @@ main.inner > h2 + .cards { margin-top: 10px; }
 ul { list-style: none; padding: 0; }
 img { display: block; flex: none; }
 a { color: inherit; text-decoration: none; }
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; text-align: inherit; cursor: pointer; }
 p, strong, .about span, li span { overflow-wrap: anywhere; white-space: pre-line; }
 :focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
@@ -70,6 +71,15 @@ p, strong, .about span, li span { overflow-wrap: anywhere; white-space: pre-line
   font-size: 0.9375rem; font-weight: 700; text-align: center;
 }
 .button.soft { background: var(--primary-soft); color: var(--primary); }
+.button.danger { background: #fde7e9; color: var(--danger); }
+.button.small { min-height: 36px; margin: 4px 0; font-size: 0.8125rem; }
+.button:disabled { opacity: 0.5; }
+.manage { margin-top: 20px; }
+.manage.close { margin-top: 8px; }
+main.inner > .first { margin-top: 18px; }
+footer { padding: 0 20px calc(12px + env(safe-area-inset-bottom)); }
+footer .button { margin: 8px 0 4px; }
+.screen:has(> footer) > main.inner { padding-bottom: 16px; }
 
 /* The frame: tabs, top bar, messages above the tabs */
 nav {
@@ -174,10 +184,22 @@ main.inner > .cards:not(:first-child) { margin-top: 12px; }
   text-align: center; white-space: pre-line;
 }
 
+.editable { gap: 10px; }
+.editable > a:first-child { flex: 1; display: flex; align-items: center; min-width: 0; }
+.editable .round { margin-right: 12px; }
+.edit {
+  display: grid; place-items: center; flex: none; min-width: 64px; height: 40px; padding: 0 14px;
+  border-radius: 12px; background: var(--lavender); color: var(--primary); font-size: 0.8125rem;
+  font-weight: 700;
+}
+/* A long press opens the options of the app, not those of the browser. */
+.holds { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
 .link { margin-top: 10px; }
 .link > img { margin-right: 14px; }
 .link .about span { color: var(--primary); }
-.link .icon { width: 18px; height: 18px; }
+.link > .icon { width: 18px; height: 18px; }
+.link .big { width: 52px; height: 52px; margin-right: 14px; }
 
 .medals { margin-bottom: 10px; }
 .medals .round { width: 40px; height: 40px; font-size: 0.9375rem; }
@@ -225,12 +247,61 @@ main.inner > .intro + .cards { margin-top: 23px; }
   width: 100%; border: 1px solid var(--stroke); border-radius: 26px; background: #fff;
   appearance: none;
 }
+.field textarea, .field input:not([type=checkbox]), .when > span {
+  display: block; width: 100%; min-height: 50px; padding: 14px 18px; border: 1px solid var(--stroke);
+  border-radius: 26px; background: #fff; font-size: max(16px, 0.9375rem); appearance: none;
+}
+.field textarea { resize: vertical; min-height: 108px; }
+.field ::placeholder, .when > .empty { color: var(--hint); opacity: 1; }
+.field :disabled { color: var(--text-2); opacity: 1; background: var(--grey); }
+.field > label, .field > strong { display: block; margin: 16px 0 8px; font-weight: 700; }
+.field > small {
+  display: block; margin-top: 4px; color: var(--text-2); font-size: 0.75rem; line-height: calc(1.18em + 2px);
+}
+main.inner > .field:first-child > label { margin-top: 0; }
+.field > .toggle { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 8px 0 0; font-weight: 400; }
+.toggle input {
+  position: relative; width: 52px; height: 32px; margin: 0 0 0 auto; flex: none; border-radius: 16px;
+  background: #d3d3dd; appearance: none; transition: background 0.15s;
+}
+.toggle input::before {
+  content: ""; position: absolute; left: 4px; top: 4px; width: 24px; height: 24px; border-radius: 50%;
+  background: #fff; transition: translate 0.15s;
+}
+.toggle input:checked { background: var(--primary); }
+.toggle input:checked::before { translate: 20px 0; }
+.when { position: relative; }
+.when input:not([type=checkbox]) { position: absolute; inset: 0; height: 100%; opacity: 0; }
+.when:focus-within > span { outline: 3px solid var(--primary); outline-offset: 2px; }
+.when button {
+  position: absolute; right: 6px; top: 5px; height: 40px; min-width: 44px; padding: 0 12px;
+  border-radius: 20px; background: var(--lavender); color: var(--primary); font-size: 0.8125rem;
+  font-weight: 700; text-align: center;
+}
+.beside { display: flex; gap: 12px; }
+.beside > * { flex: 1; min-width: 0; }
+main.inner > .rules:not(.page-title) { margin-top: 24px; }
+main.inner > .state { display: inline-block; margin: 12px 0 0; padding: 6px 12px; max-width: none; }
+.logo-row { display: flex; align-items: center; gap: 14px; }
+.logo-row .round { width: 64px; height: 64px; }
+.tick { display: flex; align-items: center; gap: 14px; min-height: 48px; font-size: 1rem; }
+.tick input { width: 20px; height: 20px; margin: 0; accent-color: var(--primary); }
+.log {
+  margin-top: 10px; padding: 16px; border: 1px solid var(--stroke); border-radius: 14px;
+  color: var(--text-2); font-size: 0.8125rem; line-height: calc(1.18em + 4px);
+}
+.login-logo { margin: 8px auto 16px; }
+.login-logo + form .button { margin-top: 24px; }
+.link + .body { margin-top: 20px; }
+.text-button { display: block; margin: 8px auto 0; padding: 14px; color: var(--primary); font-weight: 700; }
+
 /* 16px at least: with smaller text an iPhone zooms in when the field is tapped. */
 .search input { min-height: 52px; padding: 14px 18px 14px 52px; font-size: max(16px, 0.9375rem); }
 .search input::placeholder { color: var(--hint); opacity: 1; }
 .choice select { height: 50px; padding: 0 44px 0 18px; font-size: 1rem; text-overflow: ellipsis; }
 .choice .icon { position: absolute; right: 16px; top: 15px; width: 20px; height: 20px; pointer-events: none; }
 .search + .choice, .choice + .body { margin-top: 10px; }
+.body + .search, .body + .choice { margin-top: 12px; }
 
 .nothing {
   display: flex; flex-direction: column; align-items: center; text-align: center;
@@ -304,12 +375,14 @@ td.place, td.points { color: var(--primary); font-size: 0.875rem; font-weight: 7
 /* More, About */
 .more h1 + .person { margin-top: 16px; gap: 14px; }
 .more .person strong { display: block; font-size: 1rem; }
-.more .person small { display: block; margin-top: 2px; color: var(--primary); font-size: 0.8125rem; }
+.more .person small { display: block; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; color: var(--primary); font-size: 0.8125rem; }
 .more h2 { margin: 26px 0 4px; }
 .row {
   display: flex; align-items: center; gap: 12px; min-height: 55px; padding: 8px 0;
   border-bottom: 1px solid var(--stroke);
 }
+button.row { width: 100%; }
+.row.red { color: var(--danger); }
 .row span { flex: 1; min-width: 0; }
 .row em { font-style: normal; color: var(--text-2); font-size: 0.8125rem; margin-right: -6px; }
 .row .icon { width: 22px; height: 22px; }
@@ -362,6 +435,18 @@ dialog::backdrop { background: rgb(0 0 0 / 0.32); }
   width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center;
   background: var(--primary); color: #fff;
 }
+.circle.danger { background: var(--danger); }
+.confirm .button { min-height: 48px; }
+.busy p { padding: 24px; font-size: 1rem; }
+.ask form { padding: 20px 24px 12px; }
+.ask h2 + .body { margin-top: 10px; }
+.answers { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.answers button { min-width: 64px; min-height: 48px; padding: 0 12px; color: var(--primary); font-weight: 700; text-align: center; }
+.toast {
+  position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); translate: -50% 0;
+  z-index: 1; width: max-content; max-width: calc(100% - 48px); padding: 12px 20px; border-radius: 24px;
+  background: #33333f; color: #fff; text-align: center; pointer-events: none;
+}
 .confirm p { margin: 18px 0; font-size: 0.9375rem; font-weight: 700; line-height: calc(1.18em + 4px); text-align: center; }
 .confirm { width: min(100% - 24px, 424px); }
 .choose { border-radius: 4px; font-weight: 500; }
@@ -388,3 +473,9 @@ dialog::backdrop { background: rgb(0 0 0 / 0.32); }
 .chips label:has(:checked) { background: #e8def8; border-color: transparent; color: var(--text); }
 .chips :checked + .icon { display: block; }
 .chips label:has(:focus-visible) { outline: 3px solid var(--primary); outline-offset: 2px; }
+
+/* The switches of the administrative settings, with their explanation. */
+.field:has(> .toggle + small) { margin-top: 18px; }
+.field:has(> small) > .toggle { font-size: 15px; font-weight: 700; }
+.toggle + small { font-size: 14px; line-height: 1.4; }
+.body.middle { text-align: center; }

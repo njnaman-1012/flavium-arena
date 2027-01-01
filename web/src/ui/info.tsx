@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Cloud } from '../cloud/cloud';
 import { Icon, type IconName } from './Icon';
-import { Cards, downloadsComeLater, Nothing, Pager, Screen } from './parts';
+import { Cards, downloadsComeLater, Pager, Screen } from './parts';
 import { go } from './router';
 import { syncDetails } from './syncText';
 
@@ -118,15 +118,6 @@ export function Reports() {
         id: title, title, text, badge, picture: `/pictures/${i === 0 ? 'board' : 'medal'}.svg`,
         onClick: downloadsComeLater,
       }))} />
-    </Screen>
-  );
-}
-
-export function Login() {
-  return (
-    <Screen title="Organiser login" parent="/">
-      <Nothing title="Not in the web app yet"
-        text="Organisers log in with the Android app. Everything else here works without an account." />
     </Screen>
   );
 }

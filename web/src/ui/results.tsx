@@ -1,14 +1,16 @@
+import { isFaculty, mayRegister, seesPrivate } from '../model/access';
 import { type Festival } from '../model/festival';
 import type { Category, Engine, Match } from '../model/types';
 import { branchLine, hasScore, isRace, memberCount, sideShort, winner } from '../model/words';
 import { medalsFor, type MedalWin } from '../scoring/medals';
 import { difference, type StandingRow } from '../scoring/standings';
 import { entryBadge } from '../scoring/summary';
-import { showMessage } from './dialogs';
-import { Cards, Choice, Gone, MedalLine, Nothing, Screen, useFestival } from './parts';
-import { useKept } from './router';
+import { choose, showMessage } from './dialogs';
+import { Cards, Choice, Gone, Link, MedalLine, Nothing, Screen, useFestival, useViewer } from './parts';
+import { go, useKept } from './router';
+import { registrationCard } from './sports';
 import { sportPicture } from './sportPicture';
-import { count, knockoutCard, matchCard, medalCard, registrationSummary } from './words';
+import { count, knockoutCard, matchCard, medalCard } from './words';
 
 // Medals, standings and branches: MedalsActivity, StandingsActivity, BranchesActivity and
 // BranchPageActivity.
@@ -183,13 +185,19 @@ function Placings({ festival, category }: Part) {
 
 export function Branches() {
   const festival = useFestival();
-  const branches = festival.branches().filter((b) => b.active);
+  const viewer = useViewer();
+  const manages = isFaculty(viewer);
+  const all = festival.branches();
+  const branches = [...all.filter((b) => b.active), ...all.filter((b) => !b.active && manages)];
   return (
-    <Screen title="Branches" parent="/more" downloads>
-      <p className="body intro">Tap a branch to see its teams, fixtures and results.</p>
+    <Screen title="Branches" parent="/more" downloads
+      footer={manages && <Link to="/branches/add" className="button">Add branch</Link>}>
+      <p className="body intro">{manages ? 'Tap a branch to view it, or use Edit to manage it.'
+        : 'Tap a branch to see its teams, fixtures and results.'}</p>
       <Cards cards={branches.map((b) => ({
         id: b.id, to: `/branch/${b.id}`, title: b.name, circle: b.code || undefined,
-        text: count(festival.registrationsOfBranch(b.id).length, 'registration', 'registrations'),
+        text: count(festival.registrationsFor(viewer, { branch: b.id }).length, 'registration', 'registrations'),
+        badge: b.active ? undefined : 'Removed', edit: manages ? `/branch/${b.id}/edit` : undefined,
       }))} />
       {branches.length === 0 && <Nothing />}
     </Screen>
@@ -218,31 +226,50 @@ function record(branch: string, matches: Match[]): string {
 
 export function BranchPage({ id }: { id: string }) {
   const festival = useFestival();
+  const viewer = useViewer();
   const branch = festival.branch(id);
   if (!branch) {
     return <Gone title="Branch" parent="/branches" />;
   }
-  const entries = festival.registrationsOfBranch(id);
+  const entries = festival.registrationsFor(viewer, { branch: id });
+  const approved = entries.filter((r) => r.approved);
+  const organiser = seesPrivate(viewer, null, id);
+  const waiting = entries.filter((r) => r.status === 'PENDING').length;
   const matches = festival.matchesOfBranch(id);
   const medals = festival.medals().filter((win) => win.who.branchId === id);
+  const chooseCategory = () => {
+    const categories = festival.categories();
+    if (categories.length === 0) {
+      showMessage('No categories have been added yet.');
+    } else {
+      choose('Register in', categories.map((c) => ({ id: c.id, label: `${c.sport.name}: ${c.name}` })),
+        (category) => go(`/category/${category}/register/${id}`));
+    }
+  };
   const won = (medal: string) => medals.filter((win) => win.medal === medal).length;
   return (
     <Screen title="Branch" parent="/branches" downloads>
       <h2 className="page-title">{branch.name}</h2>
       <p className="soft-card">{[
-        `Approved entries: ${entries.length}`,
-        `Sports taking part in: ${new Set(entries.map((r) => r.category.sport.id)).size}`,
+        `Approved entries: ${approved.length}`,
+        ...(organiser ? [`Waiting for approval: ${waiting}`,
+          `Rejected: ${entries.length - approved.length - waiting}`] : []),
+        `Sports taking part in: ${new Set(approved.map((r) => r.category.sport.id)).size}`,
         `Fixtures still to be decided: ${matches.filter((m) => !m.isFinal).length}`,
         record(id, matches),
         `Medals: ${won('Gold')} gold, ${won('Silver')} silver, ${won('Bronze')} bronze`,
         ...(branch.active ? [] : ['This branch is deactivated.']),
       ].join('\n')}</p>
+      {branch.active && mayRegister(viewer, '', id) && (
+        <button type="button" className="button first" onClick={chooseCategory}>
+          Register a team or participant
+        </button>
+      )}
       {medals.length > 0 && <><h2>Medals</h2><Cards cards={medalCards(medals)} /></>}
       <h2>Teams and participants</h2>
       <Cards cards={entries.map((r) => ({
-        id: r.id, title: r.name, text: `${r.category.sport.name}, ${r.category.name}`,
-        picture: sportPicture(r.category.sport.name),
-        onClick: () => showMessage(registrationSummary(r, memberCount(r) > 0)),
+        ...registrationCard(viewer, r, memberCount(r) > 0, organiser),
+        text: `${r.category.sport.name}, ${r.category.name}`, picture: sportPicture(r.category.sport.name),
       }))} />
       {entries.length === 0 && <p className="body">This branch has no registrations to show yet.</p>}
       <h2>Fixtures and results</h2>

@@ -353,8 +353,10 @@ describe('official results, as the tightened rules will protect them', () => {
 
 describe('changes that arrive in an unlucky order', () => {
   const line = () => change('score_audit', newId(), null);
+  const twoSources = () => { server.sources = () => ['public', 'private']; };
 
   test('a history line that comes before its match waits for it, also over a restart', async () => {
+    twoSources();
     const match = { ...a.get('matches', 'live')!, id: 'm2' };
     const audit = { id: 'h2', match_id: 'm2', changed_by: 'core', changed_at: 1, action: 'X' };
     const early = change('score_audit', 'h2', audit, { rev: 900 });
@@ -370,8 +372,9 @@ describe('changes that arrive in an unlucky order', () => {
   });
 
   test('one source never makes the app skip what another has not delivered', async () => {
+    twoSources();
     await syncB.apply({ source: 'private', upTo: 1000, changes: [line()] });
-    expect(syncB.cursor('public')).toBe(0);
+    expect([syncB.cursor('public'), syncB.cursor('private')]).toEqual([0, 1000]);
   });
 
   test('a row whose parent never comes is given up with a message', async () => {

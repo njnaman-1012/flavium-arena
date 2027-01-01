@@ -1,21 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { Cloud, retryDelay, type LiveRemoteStore } from '../src/cloud/cloud';
+import { Cloud, retryDelay } from '../src/cloud/cloud';
 import { LocalDb } from '../src/data/localDb';
 import { change } from '../src/sync/change';
-import type { Batch } from '../src/sync/remoteStore';
-import { FakeRemote } from './fakeRemote';
-
-class LiveFake extends FakeRemote implements LiveRemoteStore {
-  listening = 0;
-  heard: (batch: Batch) => void = () => {};
-  failed: (message: string) => void = () => {};
-  listen(_: unknown, heard: (batch: Batch) => void, failed: (message: string) => void) {
-    this.listening++;
-    this.heard = heard;
-    this.failed = failed;
-    return () => { this.listening--; };
-  }
-}
+import { FakeIdentity, LiveFake } from './fakeCloud';
 
 let db: LocalDb, server: LiveFake, cloud: Cloud;
 const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -24,7 +11,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   db = new LocalDb();
   server = new LiveFake();
-  cloud = new Cloud(db, server);
+  cloud = new Cloud(db, server, new FakeIdentity());
 });
 afterEach(() => vi.useRealTimers());
 
@@ -89,7 +76,7 @@ describe('by itself', () => {
   test('starts listening again half a minute after the live updates failed', async () => {
     cloud.foreground();
     await settle();
-    server.failed('refused');
+    server.failed('refused', false);
     expect(server.listening).toBe(0);
     expect(cloud.status().problem).toBe('refused');
     await vi.advanceTimersByTimeAsync(30_000);

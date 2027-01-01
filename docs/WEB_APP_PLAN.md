@@ -1,6 +1,6 @@
 # Flavium Arena for iPhone: web app plan
 
-Status: stages 1 and 2 are built (1 January 2027), logos as option A. Android 2.1 is planned but
+Status: stages 1 to 3 are built (1 January 2027), logos as option A (they come with stage 6). Android 2.1 is planned but
 **not built**. Nothing in the live Firebase project has been changed. Each later stage waits for
 its own approval.
 

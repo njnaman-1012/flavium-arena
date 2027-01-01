@@ -1,6 +1,9 @@
 import {
-  createContext, useContext, useState, type ComponentProps, type ReactNode, type UIEvent,
+  createContext, useContext, useRef, useState, type ComponentProps, type ReactNode, type UIEvent,
 } from 'react';
+import type { Cloud } from '../cloud/cloud';
+import type { LocalDb } from '../data/localDb';
+import type { Viewer } from '../model/access';
 import type { Festival } from '../model/festival';
 import type { MedalRow } from '../scoring/medals';
 import { showMessage } from './dialogs';
@@ -8,9 +11,21 @@ import { Icon } from './Icon';
 import { back, go, useKeptScroll } from './router';
 import { count } from './words';
 
-export const FestivalContext = createContext<Festival | null>(null);
-/** The festival as it is now. A screen that uses it is drawn again after every change. */
-export const useFestival = (): Festival => useContext(FestivalContext)!;
+/** What the screens work with. A screen that uses it is drawn again after every change. */
+export interface AppState {
+  db: LocalDb;
+  cloud: Cloud;
+  festival: Festival;
+  /** Who is logged in; null for a visitor. */
+  viewer: Viewer;
+  /** The same as an id, for the modules of manage/. */
+  by: string | null;
+}
+
+export const AppContext = createContext<AppState | null>(null);
+export const useApp = (): AppState => useContext(AppContext)!;
+export const useFestival = (): Festival => useApp().festival;
+export const useViewer = (): Viewer => useApp().viewer;
 
 /** A link inside the app. */
 export function Link({ to, ...rest }: { to: string } & ComponentProps<'a'>) {
@@ -23,13 +38,15 @@ export function Main({ className, children }: { className?: string; children: Re
 }
 
 /** An inner screen, with the back arrow that an iPhone does not have itself. */
-export function Screen({ title, parent, downloads, children }: {
-  title: string; parent: string; downloads?: true; children: ReactNode;
+export function Screen({ title, parent, onBack, downloads, footer, children }: {
+  title: string; parent: string; onBack?: () => void; downloads?: true;
+  /** The button that stays below the part that scrolls. */
+  footer?: ReactNode; children: ReactNode;
 }) {
   return (
     <>
       <header>
-        <button type="button" aria-label="Back" onClick={() => back(parent)}><Icon name="back" /></button>
+        <button type="button" aria-label="Back" onClick={onBack ?? (() => back(parent))}><Icon name="back" /></button>
         <h1>{title}</h1>
         {downloads && (
           <button type="button" aria-label="Download" onClick={downloadsComeLater}>
@@ -38,6 +55,7 @@ export function Screen({ title, parent, downloads, children }: {
         )}
       </header>
       <Main className="inner">{children}</Main>
+      {footer && <footer>{footer}</footer>}
     </>
   );
 }
@@ -79,10 +97,47 @@ export interface CardText {
   circle?: string;
   to?: string;
   onClick?: () => void;
+  /** Keeping the finger on the card. */
+  onHold?: () => void;
+  /** A second thing to do with it. */
+  edit?: string;
+}
+
+/** A long press, as on Android: afterwards the finger that is lifted does not open the card. */
+function useHold(onHold: (() => void) | undefined) {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const held = useRef(false);
+  if (!onHold) {
+    return {};
+  }
+  const stop = () => clearTimeout(timer.current);
+  const hold = () => {
+    stop();
+    if (!held.current) {
+      held.current = true;
+      onHold();
+    }
+  };
+  return {
+    onPointerDown: () => { held.current = false; stop(); timer.current = setTimeout(hold, 500); },
+    onPointerUp: stop,
+    onPointerCancel: stop,
+    onPointerMove: (event: { movementX: number; movementY: number }) =>
+      Math.abs(event.movementX) + Math.abs(event.movementY) > 4 && stop(),
+    onContextMenu: (event: { preventDefault: () => void }) => { event.preventDefault(); hold(); },
+    onClickCapture: (event: { preventDefault: () => void; stopPropagation: () => void }) => {
+      if (held.current) {
+        held.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+  };
 }
 
 /** One card of a list: round picture, title, text and a small badge. */
-export function Card({ title, text, badge, picture, circle, to, onClick }: CardText) {
+export function Card({ title, text, badge, picture, circle, to, onClick, onHold, edit }: CardText) {
+  const holding = useHold(onHold);
   const letter = circle ?? (title.trim().slice(0, 1).toUpperCase() || '?');
   const inside = (
     <>
@@ -92,8 +147,18 @@ export function Card({ title, text, badge, picture, circle, to, onClick }: CardT
       {badge && <span className="badge">{badge}</span>}
     </>
   );
+  if (to && edit) {
+    return (
+      <div className="card editable">
+        <Link to={to}>{inside}</Link>
+        <Link to={edit} className="edit" aria-label={`Edit ${title}`}>Edit</Link>
+      </div>
+    );
+  }
   if (to) {
-    return <Link to={to} className="card">{inside}</Link>;
+    return (
+      <div {...holding} className={onHold && 'holds'}><Link to={to} className="card">{inside}</Link></div>
+    );
   }
   return onClick ? <button type="button" className="card" onClick={onClick}>{inside}</button>
     : <div className="card">{inside}</div>;

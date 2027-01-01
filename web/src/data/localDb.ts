@@ -62,6 +62,8 @@ export class LocalDb {
   private readonly outbox = new Map<string, Queued>();
   private readonly revs = new Map<TableName, Map<string, Known>>();
   private readonly state = new Map<string, number>();
+  /** What belongs to this device and not to the festival: see cloud/locker.ts. */
+  private readonly device = new Map<string, unknown>();
 
   /** How to undo the steps of the running transaction, oldest first. */
   private undo: (() => void)[] | null = null;
@@ -106,6 +108,8 @@ export class LocalDb {
           db.outbox.set(key, value as Queued);
         } else if (kind === 'state') {
           db.state.set(key, value as number);
+        } else if (kind === 'kept') {
+          db.device.set(key, value);
         } else if (isTable(table) && kind === 'revs') {
           db.revs.get(table)!.set(key, value as Known);
         } else if (isTable(table)) {
@@ -309,6 +313,60 @@ export class LocalDb {
     this.transaction(() => this.put(`revs:${table}`, this.revs.get(table)!, key, known));
   }
 
+  /** What is waiting to be sent, each row with what the server had of it. Parents come first. */
+  waiting(): Step[][] {
+    const order = (line: Queued) => (line.deleted ? 2 * TABLES.length - TABLES.indexOf(line.table)
+      : TABLES.indexOf(line.table));
+    return this.queued().sort((a, b) => order(a) - order(b))
+      .map((line) => this.stepsOf(id(line.table, line.key)));
+  }
+
+  /**
+   * Puts such rows back in the queue, as changes of the version they were made on: when the
+   * server has a newer one meanwhile, that is noticed as always. "lost" counts those that are not
+   * possible any more, for example a team in a category that is gone.
+   */
+  putBack(rows: Step[][]): { back: number; lost: number } {
+    const result = { back: 0, lost: 0 };
+    for (const [[, key, row], [, , known], [name, , line]] of rows as [Step, Step, Step][]) {
+      const { table, ...rest } = line as Queued;
+      try {
+        this.transaction(() => {
+          this.withoutQueue(() => {
+            if (!row) {
+              this.delete(table, key);
+            } else if (!this.update(table, key, row as Row)) {
+              this.insert(table, row as Row);
+            }
+          });
+          this.setKnown(table, key, (known as Known | null) ?? undefined);
+          const seq = this.number('seq') + 1;
+          this.setNumber('seq', seq);
+          this.put(name, this.outbox, id(table, key), { ...rest, table, seq });
+        });
+        result.back++;
+      } catch (error) {
+        if (!(error instanceof ConstraintError)) {
+          throw error;
+        }
+        result.lost++;
+      }
+    }
+    return result;
+  }
+
+  kept(name: string): unknown {
+    return this.device.get(name);
+  }
+
+  keptNames(): string[] {
+    return [...this.device.keys()];
+  }
+
+  setKept(name: string, value: unknown): void {
+    this.transaction(() => this.put('kept', this.device, name, value));
+  }
+
   number(name: string): number {
     return this.state.get(name) ?? 0;
   }
@@ -494,17 +552,20 @@ export class LocalDb {
     const n = this.number(NOTED) + 1;
     this.put('state', this.state, NOTED, n);
     const steps: Step[] = ['seq', CAPTURE, 'link'].map((name) => ['state', name, this.state.get(name)]);
-    for (const row of this.own) {
-      const at = row.indexOf(':');
-      const [table, key] = [row.slice(0, at) as TableName, row.slice(at + 1)];
-      steps.push([`rows:${table}`, key, this.get(table, key)],
-        [`revs:${table}`, key, this.known(table, key)], ['outbox', row, this.outbox.get(row)]);
-    }
+    this.own.forEach((row) => steps.push(...this.stepsOf(row)));
     try {
       this.journal.add({ n, steps });
     } catch {
       throw new NotYetError(NO_SPACE);
     }
+  }
+
+  /** One row, the server's version it is based on, and its line in the queue. */
+  private stepsOf(row: string): Step[] {
+    const at = row.indexOf(':');
+    const [table, key] = [row.slice(0, at) as TableName, row.slice(at + 1)];
+    return [[`rows:${table}`, key, this.get(table, key)],
+      [`revs:${table}`, key, this.known(table, key)], ['outbox', row, this.outbox.get(row)]];
   }
 
   /** Carries out what was noted but not stored before the app was closed. */
@@ -562,6 +623,7 @@ export class LocalDb {
   private part(name: string): Map<string, unknown> {
     const [kind, table] = name.split(':') as [string, TableName];
     return kind === 'outbox' ? this.outbox : kind === 'state' ? this.state
+      : kind === 'kept' ? this.device
       : kind === 'revs' ? this.revs.get(table)! : this.rowsOf(table);
   }
 

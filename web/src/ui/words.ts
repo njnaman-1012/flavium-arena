@@ -46,9 +46,9 @@ export const medalCard = ({ medal, category, who }: MedalWin): CardText => ({
   picture: sportPicture(category.sport.name),
 });
 
-export function registrationSummary(r: Registration, team: boolean): string {
-  if (!team) {
-    return `${r.name}\n${branchLine(r)}`;
-  }
-  return `${r.name}${r.captain ? `\nTeam captain: ${r.captain}` : ''}\n\nMembers\n${r.members}`;
+/** "organiser": the person may see its status and the phone number. */
+export function registrationSummary(r: Registration, team: boolean, organiser: boolean): string {
+  return r.name + (team ? '' : `\n${branchLine(r)}`) + (organiser ? `\nStatus: ${r.status}` : '')
+    + (team && r.captain ? `\nTeam captain: ${r.captain}` : '') + (r.phone ? `\nPhone: ${r.phone}` : '')
+    + (team ? `\n\nMembers\n${r.members}` : '');
 }

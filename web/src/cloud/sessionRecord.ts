@@ -12,6 +12,22 @@ import { answer } from './firestoreRemoteStore';
  * version any more (docs/WEB_APP_PLAN.md, section 6).
  */
 
+/**
+ * Signing in: this device becomes the one of the account. False, and nothing changes, when
+ * another device is and the person has not decided to sign that one out.
+ */
+export function takeSession(db: Firestore, record: DocumentReference, device: number, name: string,
+  evenIfElsewhere: boolean): Promise<boolean> {
+  return answer(runTransaction(db, async (transaction) => {
+    const current = await transaction.get(record);
+    if (current.exists() && !names(current.data(), device) && !evenIfElsewhere) {
+      return false;
+    }
+    transaction.set(record, { dev: device, name });
+    return true;
+  }));
+}
+
 /** Signing out: removes the record only while it names this device. True when removed. */
 export function releaseSession(db: Firestore, record: DocumentReference,
   device: number): Promise<boolean> {

@@ -18,6 +18,10 @@ export function branchLine(r: Pick<Registration, 'branchName' | 'year'>): string
   return says ? `${r.branchName} — Year ${r.year}` : r.branchName;
 }
 
+/** A team is named after its branch and year, with a label when a branch has several. */
+export const teamName = (branchName: string, year: number, label: string): string =>
+  branchLine({ branchName, year }) + (label.trim() ? ` (${label.trim()})` : '');
+
 export const memberCount = (r: Registration): number =>
   (r.members.trim() === '' ? 0 : r.members.trim().split('\n').length);
 

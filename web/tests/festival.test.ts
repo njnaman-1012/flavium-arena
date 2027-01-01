@@ -24,7 +24,7 @@ test('visitors see only approved entries, and never a phone number', () => {
   expect(registrations).toHaveLength(5);
   expect(registrations.some((r) => r.name === 'Waiting team')).toBe(false);
   expect(JSON.stringify(registrations)).not.toContain('9000000001');
-  expect(registrations.map((r) => registrationSummary(r, r.category.isTeam)).join()).not.toContain('9000000001');
+  expect(registrations.map((r) => registrationSummary(r, r.category.isTeam, false)).join()).not.toContain('9000000001');
 });
 
 test('fixtures are ordered by date and time, and the ones without a date come last', () => {

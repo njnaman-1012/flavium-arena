@@ -1,9 +1,11 @@
 import { useState, useSyncExternalStore } from 'react';
 import type { Cloud } from '../cloud/cloud';
+import { isAdmin, isAsooCore, isCoach, isCr, isFaculty, isStaff, roleLabel } from '../model/access';
 import { isUnderway } from '../model/words';
 import { choose, Dialog, showMessage } from './dialogs';
 import { Icon, type IconName } from './Icon';
-import { Cards, Link, MedalLine, Nothing, Pager, useFestival } from './parts';
+import { changePassword, logOut } from './login';
+import { Cards, Link, MedalLine, Nothing, Pager, useApp, useFestival, useViewer } from './parts';
 import { go, useKept } from './router';
 import { sportPicture } from './sportPicture';
 import { syncLabel } from './syncText';
@@ -18,8 +20,41 @@ const BANNERS = [
     text: 'Standings change as soon as a result is finalised.' },
 ];
 
+const initial = (name: string): string => name.trim().slice(0, 1).toUpperCase() || '?';
+
+/** The lavender card: what somebody with this role does first. */
+function Access() {
+  const { festival, viewer } = useApp();
+  let [text, action, to] = ['Are you an organiser? Log in to update scores and manage the festival.',
+    'Organiser login', '/login'];
+  if (isAdmin(viewer)) {
+    const { registrations, results } = festival.waiting();
+    [text, action, to] = [`${registrations} registrations waiting for approval and ${results} results `
+      + 'waiting to be finalised.', 'Manage sports', '/sports'];
+  } else if (isAsooCore(viewer)) {
+    const mine = festival.matches().filter((m) => !m.isFinal && m.assignedTo === viewer!.id).length;
+    [text, action, to] = [`You have ${mine} assigned matches that are not final yet.`,
+      'Open my matches', '/matches/mine'];
+  } else if (isCoach(viewer)) {
+    [text, action, to] = [viewer!.sportNames
+      ? `You are the Coach for ${viewer!.sportNames}. You manage their categories, registrations, `
+        + 'fixtures and results.'
+      : 'You are a Coach. Faculty has not assigned a sport to you yet.', 'Open sports', '/discover'];
+  } else if (isCr(viewer)) {
+    [text, action, to] = [`You are the Branch CR of ${viewer!.branchName}. Register your teams and follow `
+      + 'their fixtures.', 'Manage my branch', `/branch/${viewer!.branchId}`];
+  }
+  return (
+    <Link to={to} className="access">
+      <span>{text}<strong>{action} <Icon name="forward" /></strong></span>
+      <img src="/pictures/board.svg" alt="" width="76" height="76" />
+    </Link>
+  );
+}
+
 export function Home() {
   const festival = useFestival();
+  const name = useViewer()?.name.trim();
   const hour = new Date().getHours();
   const medals = festival.medalTable().filter((row) => row.total > 0).slice(0, 3);
   const matches = festival.matches();
@@ -36,8 +71,9 @@ export function Home() {
   return (
     <>
       <div className="person">
-        <span className="avatar small" aria-hidden="true">G</span>
-        <h1 className="greeting">Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}</h1>
+        <span className="avatar small" aria-hidden="true">{name ? initial(name) : 'G'}</span>
+        <h1 className="greeting">{`Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}`
+          + (name ? `, ${name.split(/\s+/)[0]}` : '')}</h1>
       </div>
       <div className="actions">
         <Link to="/discover"><Icon name="trophy" />Sports</Link>
@@ -54,13 +90,7 @@ export function Home() {
       <More title="Live and upcoming" to="/matches" label="All matches" />
       <Cards cards={next.slice(0, 3).map((m) => ({ id: m.id, ...matchCard(m) }))} />
       {next.length === 0 && <p className="body">No live or upcoming matches right now.</p>}
-      <Link to="/login" className="access">
-        <span>
-          Are you an organiser? Log in to update scores and manage the festival.
-          <strong>Organiser login <Icon name="forward" /></strong>
-        </span>
-        <img src="/pictures/board.svg" alt="" width="76" height="76" />
-      </Link>
+      <Access />
       <More title="Sports" to="/discover" label="All sports" />
       <SportTiles most={4} />
     </>
@@ -115,23 +145,28 @@ export function Discover() {
   );
 }
 
-export function Matches({ results: openResults }: { results: boolean }) {
+export function Matches({ results: openResults, mine: openMine }: { results: boolean; mine: boolean }) {
   const festival = useFestival();
+  const viewer = useViewer();
+  const asoo = isAsooCore(viewer);
+  const [onlyMine, setOnlyMine] = useKept('mine', openMine);
+  const mine = asoo && onlyMine;
   const [results, setResults] = useKept('results', openResults);
   const [sport, setSport] = useKept<string | null>('sport', null);
   const [filtering, setFiltering] = useState(false);
   const cards = [
-    ...festival.matches().filter((m) => m.isFinal === results
+    ...festival.matches().filter((m) => m.isFinal === results && (!mine || m.assignedTo === viewer!.id)
       && (sport === null || m.category.sport.name === sport)).map((m) => ({ id: m.id, ...matchCard(m) })),
-    ...festival.rounds().filter((r) => r.isFinal === results
+    ...festival.rounds().filter((r) => r.isFinal === results && (!mine || r.assignedTo === viewer!.id)
       && (sport === null || r.category.sport.name === sport)).map((r) => ({ id: r.id, ...roundCard(r, true) })),
   ];
-  const chip = (name: string, value: string | null) => (
+  const chip = (group: string, name: string, on: boolean, choose: () => void) => (
     <label key={name}>
-      <input type="radio" name="sport" checked={sport === value} onChange={() => setSport(value)} />
+      <input type="radio" name={group} checked={on} onChange={choose} />
       <Icon name="check" />{name}
     </label>
   );
+  const note = [sport !== null && `Sport: ${sport}`, mine && 'Assigned to me'].filter(Boolean).join('  |  ');
   return (
     <>
       <div className="title">
@@ -142,7 +177,7 @@ export function Matches({ results: openResults }: { results: boolean }) {
         <button type="button" aria-pressed={!results} onClick={() => setResults(false)}>Upcoming</button>
         <button type="button" aria-pressed={results} onClick={() => setResults(true)}>Results</button>
       </div>
-      {sport !== null && <p className="body filtered">Sport: {sport}</p>}
+      {note && <p className="body filtered">{note}</p>}
       <Cards cards={cards} />
       {cards.length === 0 && (
         <Nothing title={results ? 'No results yet' : 'No upcoming matches'}
@@ -160,18 +195,29 @@ export function Matches({ results: openResults }: { results: boolean }) {
           </div>
           <h3>Sport</h3>
           <div className="chips" role="radiogroup" aria-label="Sport">
-            {chip('All sports', null)}
-            {festival.sports().map((s) => chip(s.name, s.name))}
+            {chip('sport', 'All sports', sport === null, () => setSport(null))}
+            {festival.sports().map((s) => chip('sport', s.name, sport === s.name, () => setSport(s.name)))}
           </div>
+          {asoo && (
+            <>
+              <h3>Show</h3>
+              <div className="chips" role="radiogroup" aria-label="Show">
+                {chip('scope', 'All matches', !onlyMine, () => setOnlyMine(false))}
+                {chip('scope', 'Assigned to me', onlyMine, () => setOnlyMine(true))}
+              </div>
+            </>
+          )}
           <button type="button" className="button"
-            onClick={() => { setSport(null); setFiltering(false); }}>Reset</button>
+            onClick={() => { setSport(null); setOnlyMine(false); setFiltering(false); }}>Reset</button>
         </Dialog>
       )}
     </>
   );
 }
 
-const FESTIVAL_ROWS: [IconName, string, string][] = [
+type Row = [icon: IconName, label: string, to: string | (() => void)];
+
+const FESTIVAL_ROWS: Row[] = [
   ['trophy', 'Medal table', '/medals'],
   ['users', 'Branches', '/branches'],
   ['live', 'Sync status', '/sync'],
@@ -179,34 +225,67 @@ const FESTIVAL_ROWS: [IconName, string, string][] = [
   ['search', 'Search all fixtures', '/fixtures'],
   ['trophy', 'Browse sports', '/discover'],
 ];
-const SETTINGS_ROWS: [IconName, string, string][] = [
-  ['slides', 'Onboarding', '/welcome'],
-  ['info', 'About', '/about'],
-  ['login', 'Organiser login', '/login'],
-];
+const importsComeLater = () =>
+  showMessage('Importing is not in the web app yet. The Android app has it.');
 
 export function MoreTab({ cloud }: { cloud: Cloud }) {
   const status = useSyncExternalStore(cloud.subscribe, cloud.status);
-  const rows = (title: string, list: typeof FESTIVAL_ROWS) => (
+  const app = useApp();
+  const { viewer } = app;
+  const rows = (title: string, list: (Row | false)[]) => (
     <>
       <h2>{title}</h2>
-      {list.map(([icon, label, to]) => (
-        <Link key={to} to={to} className="row">
-          <Icon name={icon} /><span>{label}</span>
-          {to === '/sync' && <em>{syncLabel(status)}</em>}<Icon name="chevron" />
-        </Link>
-      ))}
+      {list.map((row) => {
+        if (!row) {
+          return null;
+        }
+        const [icon, label, to] = row;
+        const inside = (
+          <>
+            <Icon name={icon} /><span>{label}</span>
+            {to === '/sync' && <em>{syncLabel(status)}</em>}<Icon name="chevron" />
+          </>
+        );
+        return typeof to === 'string' ? <Link key={label} to={to} className="row">{inside}</Link>
+          : (
+            <button key={label} type="button" className={icon === 'logout' ? 'row red' : 'row'} onClick={to}>
+              {inside}
+            </button>
+          );
+      })}
     </>
   );
   return (
     <div className="more">
       <h1>Profile Settings</h1>
       <div className="person">
-        <span className="avatar" aria-hidden="true">G</span>
-        <div><strong>Guest</strong><small>Public visitor (no account needed)</small></div>
+        <span className="avatar" aria-hidden="true">{viewer ? initial(viewer.name) : 'G'}</span>
+        <div>
+          <strong>{viewer?.name ?? 'Guest'}</strong>
+          <small>{viewer ? `${roleLabel(viewer.role)}${isCr(viewer) ? `, ${viewer.branchName}` : ''}  |  ${viewer.email}`
+            : 'Public visitor (no account needed)'}</small>
+        </div>
       </div>
+      {isStaff(viewer) && rows('Organiser tools', [
+        isAdmin(viewer) && ['trophy', 'Manage sports', '/sports'],
+        isAdmin(viewer) && ['upload', 'Import registrations (Excel)', importsComeLater],
+        isAdmin(viewer) && ['upload', 'Import fixtures (Excel)', importsComeLater],
+        isAdmin(viewer) && ['users', 'Accounts and roles', '/accounts'],
+        isFaculty(viewer) && ['shield', 'Administrative settings', '/settings'],
+        isAsooCore(viewer) && ['matches', 'My assigned matches', '/matches/mine'],
+      ])}
+      {isCoach(viewer) && rows('My sports',
+        [['trophy', viewer!.sportNames || 'No sports assigned yet', '/discover']])}
+      {isCr(viewer) && rows('My branch',
+        [['users', `Manage ${viewer!.branchName}`, `/branch/${viewer!.branchId}`]])}
       {rows('Festival', FESTIVAL_ROWS)}
-      {rows('Settings', SETTINGS_ROWS)}
+      {rows('Settings', [
+        ['slides', 'Onboarding', '/welcome'],
+        ['info', 'About', '/about'],
+        viewer !== null && ['edit', 'Change my password', () => changePassword(app)],
+        viewer === null ? ['login', 'Organiser login', '/login']
+          : ['logout', 'Log out', () => void logOut(app)],
+      ])}
       <p className="version">Version {__APP_VERSION__} (web)</p>
     </div>
   );

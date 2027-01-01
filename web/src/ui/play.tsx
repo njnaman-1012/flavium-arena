@@ -1,4 +1,7 @@
-import type { Match, MatchEvent, Period } from '../model/types';
+import { deleteFixture } from '../manage/fixtures';
+import { isAsooCore, managesSport, seesHistory } from '../model/access';
+import type { Festival } from '../model/festival';
+import type { Match, MatchEvent, Period, Round } from '../model/types';
 import {
   branchLine, hasHeats, isUnderway, matchStatus, memberCount, roundStatus, roundTitle, scoreText,
   sideShort, when,
@@ -8,9 +11,13 @@ import { SetRules, tennisLabel } from '../scoring/sets';
 import {
   attemptList, cricketInWords, entryBadge, periodName, resultInWords, roundRules,
 } from '../scoring/summary';
-import { showMessage } from './dialogs';
-import { Cards, Choice, Gone, Nothing, Screen, Search, useFestival } from './parts';
-import { useKept } from './router';
+import { ask, showMessage, showToast } from './dialogs';
+import { attempt } from './forms';
+import {
+  Cards, Choice, Gone, Link, Nothing, Screen, Search, useApp, useFestival, useViewer,
+} from './parts';
+import { back, useKept } from './router';
+import { timestamp } from './syncText';
 import { matchCard, roundCard } from './words';
 
 // Fixtures, heats and finals: FixturesActivity, MatchDetailActivity, RoundsActivity and
@@ -20,20 +27,34 @@ const FILTERS: [string, string][] = [['', 'All matches'], ['UPCOMING', 'Upcoming
   ['LIVE', 'Live'], ['PAUSED', 'Paused'], ['COMPLETED', 'Completed'], ['POSTPONED', 'Postponed'],
   ['FINAL', 'Final results']];
 
+/** What only organisers see about a match or an event. */
+const scorer = (festival: Festival, { assignedTo }: Match | Round): string =>
+  `\nScorer: ${festival.account(assignedTo)?.name || 'not assigned'}`;
+const changed = (festival: Festival, { updatedAt, updatedBy }: Match | Round): string => {
+  const who = festival.account(updatedBy)?.name;
+  return `\nLast updated: ${timestamp(updatedAt)}${who ? ` by ${who}` : ''}`;
+};
+
 /** The fixtures of one category, or of the whole festival. */
 export function Fixtures({ category }: { category?: string }) {
   const festival = useFestival();
+  const viewer = useViewer();
+  const shown = category === undefined ? undefined : festival.category(category);
   const [query, setQuery] = useKept('search', '');
   const [filter, setFilter] = useKept('filter', '');
   const wanted = query.trim().toLowerCase();
   const found = festival.matches(category).filter((m) =>
-    (filter === '' || (filter === 'FINAL' ? m.isFinal : m.status === filter))
+    (filter === '' || (filter === 'FINAL' ? m.isFinal
+      : filter === 'MINE' ? viewer?.id === m.assignedTo : m.status === filter))
     && [m.a.name, m.b.name, m.category.sport.name, m.category.name, m.venue, m.round].join(' ')
       .toLowerCase().includes(wanted));
   return (
-    <Screen title="Fixtures and scores" parent={category ? `/category/${category}` : '/more'} downloads>
+    <Screen title="Fixtures and scores" parent={category ? `/category/${category}` : '/more'} downloads
+      footer={shown && managesSport(viewer, shown.sport.id)
+        && <Link to={`/category/${category}/fixtures/add`} className="button">Add fixture</Link>}>
       <Search hint="Search team, sport, venue or round" value={query} onChange={setQuery} />
-      <Choice label="Which fixtures" value={filter} options={FILTERS} onChange={setFilter} />
+      <Choice label="Which fixtures" value={filter} onChange={setFilter}
+        options={isAsooCore(viewer) ? [...FILTERS, ['MINE', 'Assigned to me']] : FILTERS} />
       <Cards cards={found.map((m) => ({ id: m.id, ...matchCard(m) }))} />
       {found.length === 0 && <Nothing />}
     </Screen>
@@ -105,12 +126,20 @@ function Lines({ title, lines }: { title: string; lines: Line[] }) {
 }
 
 export function MatchPage({ id }: { id: string }) {
-  const festival = useFestival();
+  const app = useApp();
+  const { festival, viewer } = app;
   const match = festival.match(id);
   if (!match) {
     return <Gone title="Match" parent="/matches" />;
   }
   const { category } = match;
+  const remove = async () => {
+    if (await ask({ text: 'Delete this fixture and its score history?' })
+      && await attempt(app, () => deleteFixture(app.db, app.by, id))) {
+      showToast('Fixture deleted');
+      back(`/category/${category.id}/fixtures`);
+    }
+  };
   const periods = festival.periods(id);
   const unit = new SetRules(category.rules).unit;
   const side = (who: Match['a']) => (category.isTeam ? who.name : `${who.name}\n${branchLine(who)}`);
@@ -138,8 +167,15 @@ export function MatchPage({ id }: { id: string }) {
       <Lines title="Match events" lines={eventLines(match, festival.events(id))} />
       <p className="grey-card">
         {`${category.sport.name}, ${category.name}\nRound: ${match.round}\nWhen: ${when(match).trim()}\n`
-          + `Venue: ${match.venue || 'to be announced'}`}
+          + `Venue: ${match.venue || 'to be announced'}`
+          + (seesHistory(viewer, category.sport.id) ? scorer(festival, match) + changed(festival, match) : '')}
       </p>
+      {managesSport(viewer, category.sport.id) && (
+        <div className="manage close">
+          <Link to={`/match/${id}/edit`} className="button soft">Edit fixture details</Link>
+          <button type="button" className="button danger" onClick={() => void remove()}>Delete fixture</button>
+        </div>
+      )}
     </Screen>
   );
 }
@@ -182,11 +218,13 @@ export function Rounds({ id }: { id: string }) {
 
 export function RoundPage({ id }: { id: string }) {
   const festival = useFestival();
+  const viewer = useViewer();
   const round = festival.round(id);
   if (!round) {
     return <Gone title="Event" parent="/matches" />;
   }
   const { category } = round;
+  const organiser = seesHistory(viewer, category.sport.id);
   const measured = category.engine === 'MEASURED';
   const entries = festival.entries(id);
   return (
@@ -213,7 +251,9 @@ export function RoundPage({ id }: { id: string }) {
         };
       })} />
       <p className="grey-card">
-        {`When: ${when(round)}\nVenue: ${round.venue || 'to be announced'}\n${roundRules(round)}`}
+        {`When: ${when(round)}\nVenue: ${round.venue || 'to be announced'}`
+          + `${organiser ? scorer(festival, round) : ''}\n${roundRules(round)}`
+          + (organiser ? changed(festival, round) : '')}
       </p>
     </Screen>
   );

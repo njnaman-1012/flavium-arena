@@ -12,6 +12,7 @@ export interface Branch {
 export interface Sport {
   id: string;
   name: string;
+  description: string;
   templateKey: string;
 }
 
@@ -40,8 +41,13 @@ export interface Registration {
   branchName: string;
   branchCode: string;
   year: number;
+  teamLabel: string;
   captain: string;
+  /** Empty for everyone who may not see it. */
+  phone: string;
   members: string;
+  /** PENDING, APPROVED or REJECTED. */
+  status: string;
   approved: boolean;
 }
 
@@ -64,6 +70,20 @@ export interface Match {
   isFinal: boolean;
   liveLink: string;
   currentPeriod: number;
+  /** Empty for a visitor: who scores the match, and who changed it last. */
+  assignedTo: string | null;
+  updatedAt: number;
+  updatedBy: string | null;
+  version: number;
+}
+
+/** One line of the administrative log. */
+export interface LogLine {
+  id: string;
+  who: string;
+  at: number;
+  action: string;
+  detail: string;
 }
 
 /** A set, game, period or innings. In cricket "scoreA" holds the runs of the side batting. */
@@ -101,6 +121,9 @@ export interface Round {
   status: string;
   isFinal: boolean;
   entryCount: number;
+  assignedTo: string | null;
+  updatedAt: number;
+  updatedBy: string | null;
 }
 
 export interface Attempt {

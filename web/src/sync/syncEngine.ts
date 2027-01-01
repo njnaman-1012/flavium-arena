@@ -1,7 +1,9 @@
 import { ConstraintError, type Known, type LocalDb, type Queued } from '../data/localDb';
 import { BELONGS_TO, SCHEMA, TABLES, type TableName } from '../data/schema';
 import { change, sameContent, type Change } from './change';
+import { publicCopy } from './publicView';
 import { Conflict, Refused, Unavailable, type Batch, type RemoteStore } from './remoteStore';
+import { visitorView } from './visitorView';
 
 /**
  * Keeps the local database and the server the same, as sync/SyncEngine.java does on Android.
@@ -31,6 +33,12 @@ export class SyncEngine {
   /** How far each source has been read while the app is running. */
   private readonly heard = new Map<string, number>();
   private problem = '';
+
+  /**
+   * Asked when the server refuses a change, before it is given up. It throws Unavailable when
+   * the reason is not the change but this phone: the account signed in elsewhere or was closed.
+   */
+  beforeGivingUp: () => Promise<void> = () => Promise.resolve();
 
   constructor(private readonly db: LocalDb, private readonly remote: RemoteStore) {}
 
@@ -68,8 +76,8 @@ export class SyncEngine {
     return this.notices.splice(0);
   }
 
-  hasNotices(): boolean {
-    return this.notices.length > 0;
+  noticeCount(): number {
+    return this.notices.length;
   }
 
   // ------------------------------------------------------------------ connecting
@@ -98,6 +106,65 @@ export class SyncEngine {
       && await this.adopt());
   }
 
+  /** At a login: the same, on a device that may not be connected yet. False as above. */
+  enter(): Promise<boolean> {
+    return this.inTurn(async () => this.db.pendingCount() === 0
+      && (this.isConnected() || await this.remote.ready()) && await this.adopt());
+  }
+
+  /**
+   * After a logout: keeps of every row what a visitor's phone keeps, without asking the server.
+   * So nothing private stays behind, also when there is no connection. "also" belongs to it.
+   */
+  keepPublicOnly(also: () => void): Promise<void> {
+    return this.inTurn(async () => {
+      const upTo = Math.max(this.cursor('public'), this.cursor('visitor'));
+      const rows = TABLES.flatMap((table) => this.db.all(table).map((row) => {
+        const key = SCHEMA[table].key.map((column) => String(row[column])).join('|');
+        const open = publicCopy(change(table, key, row, { rev: this.db.known(table, key)?.rev ?? 0 }));
+        return open && visitorView(open);
+      })).filter((row) => row !== null && !row.deleted);
+      this.db.transaction(() => {
+        also();
+        this.db.withoutQueue(() => {
+          this.empty();
+          // What the public rows told so far counts for the visitor too: it is not read twice.
+          this.applyRows([{ source: 'visitor', upTo, changes: rows as Change[] }], false);
+          this.db.setNumber('cursor:visitor', upTo || undefined);
+        });
+      });
+      this.early.clear();
+      this.received.clear();
+      this.notices.length = 0;
+    });
+  }
+
+  /** Empties everything in one step with "also". The next connection loads the public part. */
+  startOver(also: () => void): Promise<void> {
+    return this.inTurn(async () => {
+      this.db.transaction(() => {
+        also();
+        this.empty();
+        this.db.setCapturing(false);
+        this.db.setNumber('link', undefined);
+      });
+      this.notices.length = 0;
+    });
+  }
+
+  private empty(): void {
+    this.db.clear();
+    for (const name of this.db.numbers()) {
+      if (name.startsWith('cursor:')) {
+        this.db.setNumber(name, undefined);
+      }
+    }
+    this.early.clear();
+    this.asked.clear();
+    this.heard.clear();
+    this.received.clear();
+  }
+
   private async adopt(): Promise<boolean> {
     const batches = await this.readAll(() => 0);
     return this.db.transaction(() => {
@@ -105,16 +172,7 @@ export class SyncEngine {
         return false; // something was saved while the server was answering
       }
       this.db.withoutQueue(() => {
-        this.db.clear();
-        for (const name of this.db.numbers()) {
-          if (name.startsWith('cursor:')) {
-            this.db.setNumber(name, undefined);
-          }
-        }
-        this.early.clear();
-        this.asked.clear();
-        this.heard.clear();
-        this.received.clear();
+        this.empty();
         this.applyRows(batches, true);
         this.remember(batches);
         this.db.setCapturing(true);
@@ -131,15 +189,18 @@ export class SyncEngine {
    * One exchange: receive what is new, then send what is waiting. Receiving first means that a
    * change which lost to a newer version is dropped before it is sent. False, with the reason
    * in status().lastError, when the server could not be reached; everything stays queued.
+   *
+   * "maySend" is asked between the two: what just arrived can say that this account may not send
+   * any more, and a change that is sent then would be refused and lost.
    */
-  sync(): Promise<boolean> {
+  sync(maySend: () => boolean = () => true): Promise<boolean> {
     return this.inTurn(async () => {
       if (!this.isConnected()) {
         return false;
       }
       try {
         await this.pullNow();
-        if (this.db.pendingCount() > 0) {
+        if (this.db.pendingCount() > 0 && maySend()) {
           await this.pushNow();
           await this.pullNow();
         }
@@ -169,7 +230,8 @@ export class SyncEngine {
   /** What a live listener delivered. An empty batch says that the source has caught up. */
   apply(batch: Batch): Promise<void> {
     return this.inTurn(async () => {
-      if (this.isConnected()) {
+      // What was still on its way for the person before is not for the one who is here now.
+      if (this.isConnected() && this.remote.sources().includes(batch.source)) {
         await this.applyBatches([batch], false);
         this.db.setNumber('last_sync', Date.now());
       }
@@ -268,6 +330,7 @@ export class SyncEngine {
         return false;
       }
       if (error instanceof Refused) {
+        await this.beforeGivingUp();
         await this.dropDependents(table, key);
         await this.takeServerCopy(await this.serverCopy(table, key), table, key);
         this.tell(`Your change to ${describe(table)} was not saved: your account is not allowed to `

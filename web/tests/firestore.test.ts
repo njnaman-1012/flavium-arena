@@ -396,6 +396,163 @@ describe('the server refuses, whatever the app does', () => {
   });
 });
 
+/**
+ * Everything that stage 3 can change, sent straight to the server by every role. The screens do
+ * not offer what is refused here; this is what happens when somebody gets past the screens.
+ */
+describe('the management of the festival, role by role', () => {
+  type Who = 'faculty' | 'core' | 'asoo' | 'coach' | 'cr';
+  const SCOPES: Record<Who, Partial<Scope>> = {
+    faculty: { role: 'FACULTY' }, core: { role: 'CORE' }, asoo: { role: 'ASOO_CORE' },
+    coach: { role: 'COACH', sportIds: ['football'] }, cr: { role: 'CAPTAIN', branchId: 'it' },
+  };
+  const everyone = Object.keys(SCOPES) as Who[];
+
+  /** A new row with all its columns, as the app would make it. */
+  function made(table: TableName, values: Row, where: { branch?: string; sport?: string } = {}) {
+    const db = new LocalDb();
+    addFestival(db);
+    db.insert(table, values);
+    const row = db.all(table).at(-1)!;
+    const key = table === 'coach_sports' ? `${row.user_id}|${row.sport_id}` : String(row.id);
+    return () => Promise.resolve(change(table, key, row, where));
+  }
+  const removed = (table: TableName, key: string) => async () => {
+    const row = (await faculty.store.get(table, key))!;
+    return { ...row, deleted: true, values: {} };
+  };
+  const user = (id: string, role: string, branch: string | null = null) => made('users',
+    { id, name: id, email: `${id}@x`, role, branch_id: branch }, { branch: branch ?? '' });
+  const team = (id: string, branch: string, status: string, category = 'sevens', sport = 'football') =>
+    made('registrations', { id, category_id: category, name: id, contact_name: 'x', branch_id: branch,
+      created_at: 1, status }, { branch, sport });
+  const game = { status: 'UPCOMING', team_a_id: 'team-it', team_b_id: 'team-cs', match_date: 'TBD',
+    round: 'R', updated_at: 1 };
+  const log = (by: string) => made('admin_audit',
+    { id: `log-of-${by}`, actor_id: by, actor_name: by, changed_at: 1, action: 'X' });
+  const of = (table: TableName, key: string, values: Row) => () => edited(table, key, values);
+
+  // What is done, by whom it is accepted, and the change itself.
+  const actions: [string, string, () => Promise<Awaited<ReturnType<typeof edited>>>][] = [
+    ['add a branch', 'faculty', made('branches', { id: 'new', name: 'New', code: 'N' })],
+    ['rename a branch', 'faculty', of('branches', 'cs', { name: 'X' })],
+    ['remove a branch', 'faculty', of('branches', 'cs', { active: 0 })],
+    ['add a sport', 'faculty core', made('sports', { id: 'chess', name: 'Chess', template_key: 'chess' })],
+    ['rename a sport', 'faculty core', of('sports', 'football', { name: 'X' })],
+    ['delete a sport', 'faculty core', removed('sports', 'athletics')],
+    ['add a category in football', 'faculty core coach', made('categories', { id: 'c1', sport_id: 'football',
+      name: 'C1', type: 'TEAM', min_size: 1, max_size: 2, format: 'LEAGUE', pts_win: 3, pts_draw: 1,
+      pts_loss: 0 }, { sport: 'football' })],
+    ['change the rules in football', 'faculty core coach', of('categories', 'sevens', { pts_win: 2 })],
+    ['change the rules in badminton', 'faculty core', of('categories', 'singles', { pts_win: 2 })],
+    ['delete a category in badminton', 'faculty core', removed('categories', 'singles')],
+    ['register a team of IT', 'faculty core coach cr', team('r1', 'it', 'PENDING')],
+    ['register an approved team of IT', 'faculty core coach', team('r2', 'it', 'APPROVED')],
+    ['register a team of CS', 'faculty core coach', team('r3', 'cs', 'PENDING')],
+    ['register a player of IT', 'faculty core cr', team('r4', 'it', 'PENDING', 'singles', 'badminton')],
+    ['correct a waiting team of IT', 'faculty core coach cr', of('registrations', 'waiting', { year: 1 })],
+    ['move a waiting team to CS', 'faculty core coach', async () => ({
+      ...await edited('registrations', 'waiting', { branch_id: 'cs' }), branch: 'cs' })],
+    ['approve a team', 'faculty core coach', of('registrations', 'waiting', { status: 'APPROVED' })],
+    ['change an approved team of IT', 'faculty core coach', of('registrations', 'team-it', { name: 'X' })],
+    ['change its logo', 'faculty core coach cr', of('registrations', 'team-it', { logo_path: 'x' })],
+    ['change a team of CS', 'faculty core coach', of('registrations', 'team-cs', { name: 'X' })],
+    ['delete a waiting team of IT', 'faculty core coach cr', removed('registrations', 'waiting')],
+    ['delete an approved team of IT', 'faculty core coach', removed('registrations', 'team-it')],
+    ['add a fixture in football', 'faculty core coach', made('matches',
+      { ...game, id: 'm1', category_id: 'sevens' }, { sport: 'football' })],
+    ['change a fixture in football', 'faculty core coach', of('matches', 'live', { venue: 'X' })],
+    ['assign a fixture to somebody', 'faculty core coach', of('matches', 'live', { assigned_to: 'x' })],
+    ['change a fixture in badminton', 'faculty core', of('matches', 'next', { venue: 'X' })],
+    ['delete a fixture in football', 'faculty core coach', removed('matches', 'live')],
+    ['add an Asoo Core', 'faculty core', user('u1', 'ASOO_CORE')],
+    ['add a Branch CR', 'faculty core', user('u2', 'CAPTAIN', 'cs')],
+    ['add a Coach', 'faculty', user('u3', 'COACH')],
+    ['add a Core', 'faculty', user('u4', 'CORE')],
+    ['add a Faculty', 'faculty', user('u5', 'FACULTY')],
+    ['deactivate an Asoo Core', 'faculty core', of('users', 'asoo', { active: 0 })],
+    ['make an Asoo Core a Core', 'faculty', of('users', 'asoo', { role: 'CORE' })],
+    ['make a Core a Faculty', 'faculty', of('users', 'core', { role: 'FACULTY' })],
+    ['make a Coach a Faculty', 'faculty', of('users', 'coach', { role: 'FACULTY' })],
+    ['give a Branch CR another branch', 'faculty core', async () => ({
+      ...await edited('users', 'cr', { branch_id: 'cs' }), branch: 'cs' })],
+    ['remove a Coach', 'faculty', removed('users', 'coach')],
+    ['give a Coach another sport', 'faculty', made('coach_sports', { user_id: 'coach', sport_id: 'badminton' })],
+    ['change a switch', 'faculty', of('settings', 'core_can_finalise', { value: 0 })],
+    ['write in the log as Faculty', 'faculty', log('faculty')],
+    // The rules let Faculty do this too; the app always writes the name of whoever does it.
+    ['write in the log as Core', 'faculty core', log('core')],
+  ];
+
+  /** Puts the festival back as it was, so each answer is about one change only. */
+  const restore = async () => {
+    await fetch(`http://${HOST}:8080/v1/${DOCUMENTS}:commit`, { method: 'POST', headers: OWNER,
+      body: JSON.stringify({ writes: saved.filter((d) => !/links|main$/.test(d.name)).map((update) => ({ update })) }) });
+  };
+  const send = async (d: Device, make: (typeof actions)[number][2]) => {
+    const row = await make();
+    return d.store.push(row, row.rev);
+  };
+  /** What must be refused goes out together: nothing of it changes anything for the rest. */
+  const allRefused = (d: Device, list: typeof actions) => Promise.all(list.map(([name, , make]) =>
+    expect(send(d, make), name).rejects.toBeInstanceOf(Refused)));
+
+  test.each(everyone)('%s', async (who) => {
+    const d = who === 'faculty' ? faculty : await organiser(who, SCOPES[who]);
+    const may = ([, by]: (typeof actions)[number]) => by.split(' ').includes(who);
+    await allRefused(d, actions.filter((action) => !may(action)));
+    for (const [name, , make] of actions.filter(may)) {
+      await expect(send(d, make), name).resolves.toBeDefined();
+      await restore();
+    }
+  }, 60_000);
+
+  test('a visitor, a deactivated account and a device that was signed out: nothing', async () => {
+    const off = await organiser('core', { role: 'CORE' });
+    const row = await edited('users', 'core', { active: 0 });
+    await faculty.store.push(row, row.rev);
+    const elsewhere = await organiser('asoo', { role: 'ASOO_CORE' });
+    await setDoc(sessionOf(elsewhere), { dev: 5, name: 'Another phone' });
+    const old = await organiser('coach', { role: 'COACH', sportIds: ['football'] });
+    await setDoc(sessionOf(old), { dev: 5, name: 'Another phone' });
+    for (const d of [await visitor(), off, elsewhere, old]) {
+      await allRefused(d, actions);
+    }
+  }, 60_000);
+
+  test('when Faculty says so, a Core manages no Branch CRs', async () => {
+    const row = await edited('settings', 'core_can_appoint_captains', { value: 0 });
+    await faculty.store.push(row, row.rev);
+    const c = await core();
+    for (const make of [user('u2', 'CAPTAIN', 'cs'), of('users', 'cr', { active: 0 })]) {
+      const sent = await make();
+      await refused(c.store.push(sent, sent.rev));
+    }
+    const sent = await user('u1', 'ASOO_CORE')();
+    await c.store.push(sent, sent.rev);
+  });
+
+  test('an online login is linked only by whoever manages that role', async () => {
+    const link = (d: Device, uid: string, userId: string) =>
+      setDoc(doc(d.firestore, `festivals/main/links/${uid}`), { userId });
+    const no = (attempt: Promise<unknown>) =>
+      expect(attempt).rejects.toMatchObject({ code: 'permission-denied' });
+    const c = await core();
+    await link(c, 'free-1', 'asoo');
+    await link(c, 'free-2', 'cr');
+    await no(link(c, 'free-3', 'coach'));
+    await no(link(c, 'free-3', 'faculty'));
+    await no(link(c, 'free-3', 'nobody'));
+    await no(link(c, c.uid, 'asoo'));
+    for (const d of [await organiser('asoo', SCOPES.asoo), await organiser('coach', SCOPES.coach),
+      await organiser('cr', SCOPES.cr)]) {
+      await no(link(d, 'free-4', 'cr'));
+      await no(link(d, d.uid, 'faculty'));
+    }
+    await link(faculty, 'free-5', 'faculty');
+  });
+});
+
 describe('one device per account', () => {
   test('an account on a second device stops the first one, whose logout changes nothing', async () => {
     const first = await core();

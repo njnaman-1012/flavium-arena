@@ -1,5 +1,6 @@
 // Puts the pictures of both apps next to each other: pictures/side-by-side/*.png
-// Needs pictures/android (scripts/read-android.mjs pictures) and pictures/web (e2e/android.spec.ts).
+// Needs pictures/android (scripts/read-android.mjs pictures, e2e/android-record.spec.ts) and
+// pictures/web (e2e/android.spec.ts, e2e/organisers-android.spec.ts).
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { webkit } from '@playwright/test';
 
@@ -12,6 +13,14 @@ const SHEETS = {
   '6-events': ['run-heats', 'run-heat-1', 'shot-put-final', 'relay-final'],
   '7-lists': ['foot-teams', 'foot-team', 'foot-fixtures', 'fixtures'],
   '8-other': ['sync', 'reports', 'empty-teams', 'chess-tie-break'],
+  'organisers-1-login': ['visitor-login', 'visitor-login-form', 'faculty-password', 'faculty-logout'],
+  'organisers-2-more': ['faculty-more', 'asoo-more', 'coach-more', 'cr-more'],
+  'organisers-3-accounts': ['faculty-accounts', 'faculty-account', 'faculty-account-add', 'faculty-settings'],
+  'organisers-4-sports': ['faculty-sports', 'faculty-sport-add', 'faculty-branches', 'faculty-branch-add'],
+  'organisers-5-categories': ['faculty-category', 'faculty-category-edit', 'faculty-category-add', 'coach-sport'],
+  'organisers-6-registrations': ['faculty-teams', 'faculty-registration', 'cr-registration', 'cr-register'],
+  'organisers-7-fixtures': ['faculty-fixtures', 'faculty-fixture-add', 'faculty-match', 'faculty-fixture-edit'],
+  'organisers-8-roles': ['coach-home', 'cr-branch', 'asoo-mine', 'asoo-team'],
 };
 const picture = (file) => (existsSync(file)
   ? `<img src="data:image/png;base64,${readFileSync(file).toString('base64')}">` : '<i>no picture</i>');
