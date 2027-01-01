@@ -111,7 +111,7 @@ ui  -->  ArenaRepository (interface)  -->  SqliteArenaRepository  -->  SQLite
 | `RegistrationStore` | Registrations: who may see what, category limits, approval |
 | `MatchStore` | Fixtures, live scoring, finalising, score history |
 | `EventStore` | Heats and finals, entrants, times, attempts, positions |
-| `ImportStore` | CSV import: checks a file and saves it completely or not at all |
+| `ImportStore` | Import: checks a file, saves the good rows and reports the others |
 | `SessionStore` | Opening, checking and ending login sessions |
 | `DbHelper` | Table definitions and every migration |
 | `Sql` | Reading columns and rows |
@@ -188,15 +188,30 @@ in the title bar of a list of registrations or fixtures. Faculty and Core only.
 1. **Download template**, fill it in with Excel or Google Sheets, and save it.
 2. **Choose Excel or CSV file.** Of an `.xlsx` file the first sheet is read. The whole file is checked and every row is shown as new, skipped
    or wrong, with its Excel row number. Nothing is saved yet.
-3. **Import.** For registrations choose *Keep as pending* or *Approve all* first. While
-   any row is wrong the file cannot be imported.
+3. **Answer what is not clear.** A name that is not in the app, or could mean two things, is
+   listed once with a *Choose* button; the answer counts for every row with that name. A
+   missing category can be added from there, on the usual category screen.
+4. **Import 56 rows, skip 53.** For registrations choose *Keep as pending* or *Approve all*
+   first. Rows with a problem and duplicates are skipped, the others are saved.
+5. **Save skipped rows (CSV)** gives a file with these rows and the reason for each. Correct
+   it and choose it again.
 
 | File | Columns |
 |---|---|
 | Registrations | Sport, Category, Branch code, Academic year (optional), Team label, Team or participant, Captain or contact, Contact phone, Members (separated by ;) |
 | Fixtures | Sport, Category, Round, Date, Time, Venue, Branch A code, Team label A, Branch B code, Team label B, Asoo Core email (optional) |
 
-- Sports, categories and branches are looked up, never created.
+- The columns may be in any order and have other common names (*Mobile No.*, *Department*,
+  *Event*, *Team 1*). Other columns, and a title above the headings, are ignored. Needed are
+  only Sport, Category and Branch, and for fixtures also Round and the branch of both sides.
+- Sports, categories and branches are looked up, never created by the import itself.
+- Names are compared loosely (`NameMatcher`): capitals, spaces and punctuation make no
+  difference, *Mens*, *Boys* and *Men's Team* are the same, and so are *CS 2nd*, *CS-2* and
+  *Computer Science 2nd Year*. When two things are possible (*Men* with both a *Men's Team*
+  and *Men's Singles*) the app asks. Spelling mistakes are asked too, never guessed. The
+  preview shows what each such name was read as, and it can be changed there.
+- A registration after the deadline of its category is skipped, unless *Import anyway* is
+  ticked. The saved deadline does not change, and the form still keeps to it.
 - Teams are named after their branch and year, so *Team or participant* is only needed
   for an individual category.
 - When the name of a branch has the year in it (`Computer Science 2nd Year`), the academic
@@ -206,7 +221,9 @@ in the title bar of a list of registrations or fixtures. Faculty and Core only.
 - *Team label* in a fixture is the label of the team. If a branch has teams of several
   years, write the year too: `Year 3` or `Year 3 Team B`. In an individual category it is
   the participant's name.
-- Dates may be `2027-01-31` or `31-01-2027`. The day always comes before the month.
+- Dates may be `31-01-2027`, `31/1/27`, `31 Jan 2027`, `Jan 31, 2027` or `2027-01-31`. In
+  numbers the day always comes before the month. Times may be `16:30`, `4:30 PM`, `4 pm` or
+  `1630`. An afternoon time without PM, such as `4:30`, is pointed out in the preview.
   Write `TBD` or leave the cell empty while the date is to be declared. The fixture is then
   listed last with the date *TBD*, until someone edits it and chooses the date.
 - **Duplicates are skipped**, and the stored entry stays as it is. A registration is a
@@ -216,7 +233,9 @@ in the title bar of a list of registrations or fixtures. Faculty and Core only.
 - A file may have up to 1,000 rows and 2 MB.
 
 Every row is saved with the methods the forms use (`saveRegistration`, `saveFixture`)
-inside one transaction, which a preview takes back. So the rules, permissions and
+inside one transaction, which a preview takes back. An import saves exactly what the
+preview showed: if the festival changed in between, nothing is saved and a new preview
+appears. So the rules, permissions and
 sharing between devices are those of manual entry. Each import adds one line to the
 administrative log.
 
@@ -322,7 +341,7 @@ against a temporary database and lists each check. Release builds do not contain
 | Standings and medals | `StandingsCalculatorTest`, `MedalsTest`, `MedalsInstrumentedTest` |
 | Sport catalogue | `RulesTest`, `SportCatalogueInstrumentedTest`, `LiveLinkTest` |
 | Downloads | `CsvTest`, `ExportInstrumentedTest` |
-| CSV import | `CsvImportTest`, `ExcelImportTest`, `ImportInstrumentedTest` |
+| CSV import | `CsvImportTest`, `ExcelImportTest`, `NameMatcherTest`, `ImportInstrumentedTest` |
 | Database upgrades | `DatabaseUpgradeInstrumentedTest` |
 | Sharing between devices | `SyncInstrumentedTest` (two databases, stand-in server), `PublicViewTest`, `FirestoreEmulatorInstrumentedTest` (Firebase Local Emulator Suite) |
 

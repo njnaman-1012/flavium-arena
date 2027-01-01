@@ -21,6 +21,7 @@ import in.flavium.arena.data.ArenaRepository;
 import in.flavium.arena.data.DbHelper;
 import in.flavium.arena.data.DevData;
 import in.flavium.arena.data.SqliteArenaRepository;
+import in.flavium.arena.imports.ImportOptions;
 import in.flavium.arena.model.Category;
 import in.flavium.arena.model.EventRound;
 import in.flavium.arena.model.Match;
@@ -441,17 +442,20 @@ public class FirestoreEmulatorInstrumentedTest {
         Device core = join("device-b", DevData.CORE_EMAIL, Role.CORE, null);
         User coreUser = localUser(core, userId(DevData.CORE_EMAIL), Role.CORE);
         String members = "A;B;C;D;E;F;G";
+        ImportOptions options = new ImportOptions();
+        options.approve = true;
+        options.save = true;
         assertTrue(core.repo.importRegistrations(coreUser, "Sport,Category,Branch code,"
                 + "Academic year,Team label,Team or participant,Captain or contact,"
                 + "Contact phone,Members (separated by ;)\n"
                 + "Football,Men's 7-a-side,CE,1,,,Contact,9000000077," + members + "\n"
                 + "Football,Men's 7-a-side,IT,1,,,Contact,9000000078," + members + "\n",
-                true, true).saved);
+                options).saved);
         assertTrue(core.repo.importFixtures(coreUser, "Sport,Category,Round,Date,Time,Venue,"
                 + "Branch A code,Team label A,Branch B code,Team label B,"
                 + "Asoo Core email (optional)\n"
                 + "Football,Men's 7-a-side,Import round,2027-02-01,16:00,Ground,CE,Year 1,"
-                + "IT,Year 1," + DevData.ASOO_EMAIL + "\n", true).saved);
+                + "IT,Year 1," + DevData.ASOO_EMAIL + "\n", options).saved);
         assertTrue(core.sync.sync());
         assertTrue("Nothing was refused", core.sync.takeNotices().isEmpty());
         assertEquals(0, core.sync.pendingCount());

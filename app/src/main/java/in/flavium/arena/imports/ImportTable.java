@@ -1,14 +1,19 @@
 package in.flavium.arena.imports;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import in.flavium.arena.data.ValidationException;
 
 /**
  * A CSV file whose headings have been recognised: each row can be asked for its value in
- * a named column. The columns may be in any order. Pure Java, covered by unit tests.
+ * a named column. The columns may be in any order, may have other common names ("Mobile
+ * no." for the contact phone), and further columns are left alone. Lines above the
+ * headings, such as a title, are skipped. Pure Java, covered by unit tests.
  */
 public final class ImportTable {
 
@@ -40,6 +45,69 @@ public final class ImportTable {
     public static final String[] FIXTURE_COLUMNS = {SPORT, CATEGORY, ROUND, DATE, TIME, VENUE,
             BRANCH_A, LABEL_A, BRANCH_B, LABEL_B, ASOO_EMAIL};
 
+    /** Added to the skipped rows that are saved as a file; not used when it is imported. */
+    public static final String REASON = "Reason skipped";
+
+    /** Other headings people use for a column, the clearest first. */
+    private static final Map<String, String[]> ALSO = new HashMap<>();
+    static {
+        ALSO.put(SPORT, new String[]{"sports", "sport name", "game", "games"});
+        ALSO.put(CATEGORY, new String[]{"category name", "categories", "sport category",
+                "event", "event name", "competition", "division"});
+        ALSO.put(BRANCH_CODE, new String[]{"branch", "branch name", "branch and year",
+                "branch year", "department", "dept", "course", "stream", "class"});
+        ALSO.put(YEAR, new String[]{"year", "year of study", "study year", "yr"});
+        ALSO.put(TEAM_LABEL, new String[]{"label", "team no", "team number", "team letter"});
+        ALSO.put(NAME, new String[]{"participant", "participant name", "team name",
+                "player", "player name", "student", "student name", "name", "full name",
+                "name of participant", "name of student", "athlete", "team"});
+        ALSO.put(CONTACT, new String[]{"captain", "captain name", "name of captain",
+                "team captain", "contact person", "contact name", "leader", "team leader",
+                "contact"});
+        ALSO.put(PHONE, new String[]{"phone", "phone no", "phone number", "mobile",
+                "mobile no", "mobile number", "contact no", "contact number", "whatsapp",
+                "whatsapp no", "whatsapp number", "captain phone", "captain contact",
+                "captain number", "number", "contact"});
+        ALSO.put(MEMBERS, new String[]{"team members", "member names", "members names",
+                "players", "player names", "players names", "team players", "squad",
+                "participants"});
+        ALSO.put(ROUND, new String[]{"round or stage", "stage", "round name", "round no",
+                "match round", "phase"});
+        ALSO.put(DATE, new String[]{"match date", "fixture date", "date and time",
+                "date time"});
+        ALSO.put(TIME, new String[]{"match time", "start time", "timing", "start",
+                "kick off"});
+        ALSO.put(VENUE, new String[]{"ground", "court", "location", "place"});
+        ALSO.put(ASOO_EMAIL, new String[]{"asoo core", "asoo email", "asoo", "scorer",
+                "scorer email", "assigned to", "email"});
+        side(BRANCH_A, LABEL_A, "a", "1");
+        side(BRANCH_B, LABEL_B, "b", "2");
+    }
+
+    private static void side(String branch, String label, String letter, String number) {
+        List<String> branches = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        for (String s : new String[]{letter, number}) {
+            branches.addAll(Arrays.asList("branch " + s, "branch code " + s,
+                    "branch name " + s, "branch " + s + " name"));
+            labels.addAll(Arrays.asList("label " + s, "team " + s + " label", "player " + s,
+                    "participant " + s, "player name " + s, "player " + s + " name",
+                    "participant name " + s, "participant " + s + " name"));
+        }
+        for (String s : new String[]{letter, number}) {
+            branches.addAll(Arrays.asList("team " + s + " branch", "team " + s, "side " + s));
+        }
+        ALSO.put(branch, branches.toArray(new String[0]));
+        ALSO.put(label, labels.toArray(new String[0]));
+    }
+
+    /** What a row cannot do without. Anything else may be missing from the file. */
+    private static final List<String> NEEDED = Arrays.asList(SPORT, CATEGORY, BRANCH_CODE,
+            ROUND, BRANCH_A, BRANCH_B);
+
+    /** The headings are looked for in this many rows, in case there is a title above. */
+    static final int HEADING_ROWS = 10;
+
     /** More rows than any festival needs; keeps one import short. */
     public static final int MAX_ROWS = 1000;
 
@@ -60,7 +128,15 @@ public final class ImportTable {
             return index < 0 || index >= cells.size() ? "" : cells.get(index);
         }
 
-        /** True when a value stands to the right of the last heading. */
+        /** The row as it was read, in the order of the file's own headings. */
+        public List<String> cells() {
+            return cells;
+        }
+
+        /**
+         * True when the row is longer than the row of headings: a comma that is not in
+         * quotes has moved the values. A column without a heading is not meant by this.
+         */
         public boolean hasExtraCells() {
             for (int i = width; i < cells.size(); i++) {
                 if (!cells.get(i).isEmpty()) {
@@ -74,6 +150,8 @@ public final class ImportTable {
     public final List<Row> rows = new ArrayList<>();
     /** Headings that the import does not know and therefore does not use. */
     public final List<String> ignoredColumns = new ArrayList<>();
+    /** The headings as the file has them. */
+    public final List<String> headings;
     private final String[] columns;
     private final int[] positions;
     private final int width;
@@ -81,44 +159,48 @@ public final class ImportTable {
     /** Refused with ValidationException when the file as a whole cannot be used. */
     public ImportTable(String csv, String[] columns) {
         this.columns = columns;
-        this.positions = new int[columns.length];
-        java.util.Arrays.fill(positions, -1);
-
         List<List<String>> all = CsvReader.parse(csv);
-        int first = 0;
-        while (first < all.size() && (isBlank(all.get(first)) || isSeparatorLine(all.get(first)))) {
-            first++;
-        }
-        if (first == all.size()) {
-            throw new ValidationException("This file is empty.");
-        }
-        List<String> headings = all.get(first);
-        int lastHeading = 0;
-        for (int i = 0; i < headings.size(); i++) {
-            if (headings.get(i).isEmpty()) {
+        int first = -1;
+        int known = -1;
+        for (int i = 0; i < all.size() && i < HEADING_ROWS; i++) {
+            if (isBlank(all.get(i)) || isSeparatorLine(all.get(i))) {
                 continue;
             }
-            lastHeading = i + 1;
-            int known = find(headings.get(i));
-            if (known < 0) {
-                ignoredColumns.add(headings.get(i));
-            } else if (positions[known] >= 0) {
-                throw new ValidationException("The column \"" + columns[known]
-                        + "\" appears twice.");
-            } else {
-                positions[known] = i;
+            int found = 0;
+            for (int position : positionsIn(all.get(i))) {
+                found += position >= 0 ? 1 : 0;
+            }
+            // The row that has most of the headings; a title above them has none.
+            if (found > known) {
+                known = found;
+                first = i;
             }
         }
-        width = lastHeading;
+        if (first < 0) {
+            throw new ValidationException("This file is empty.");
+        }
+        headings = all.get(first);
+        positions = positionsIn(headings);
+        width = headings.size();
+
+        List<Integer> used = new ArrayList<>();
         StringBuilder missing = new StringBuilder();
         for (int i = 0; i < columns.length; i++) {
-            if (positions[i] < 0 && !columns[i].contains("(optional)")) {
+            used.add(positions[i]);
+            if (positions[i] < 0 && NEEDED.contains(columns[i])) {
                 missing.append(missing.length() == 0 ? "" : ", ").append(columns[i]);
             }
         }
         if (missing.length() > 0) {
             throw new ValidationException("These columns are missing: " + missing
-                    + ".\n\nDownload the template and keep its first row as it is.");
+                    + ".\n\nThe file needs a row of headings above the data. The template "
+                    + "shows them.");
+        }
+        for (int i = 0; i < headings.size(); i++) {
+            if (!headings.get(i).isEmpty() && !used.contains(i)
+                    && !heading(headings.get(i)).equals(heading(REASON))) {
+                ignoredColumns.add(headings.get(i));
+            }
         }
         for (int i = first + 1; i < all.size(); i++) {
             if (!isBlank(all.get(i))) {
@@ -143,18 +225,46 @@ public final class ImportTable {
         throw new IllegalArgumentException("No such column: " + column);
     }
 
-    private int find(String heading) {
+    /**
+     * Where each column stands in a row of headings, -1 when it is missing. The exact
+     * names are given out first, so a column "Contact" can only become the phone number
+     * when the file has another one for the captain.
+     */
+    private int[] positionsIn(List<String> row) {
+        int[] found = new int[columns.length];
+        Arrays.fill(found, -1);
+        boolean[] taken = new boolean[row.size()];
         for (int i = 0; i < columns.length; i++) {
-            if (heading(columns[i]).equals(heading(heading))) {
-                return i;
+            for (int at = 0; at < row.size(); at++) {
+                if (!heading(row.get(at)).equals(heading(columns[i]))) {
+                    continue;
+                }
+                if (found[i] >= 0) {
+                    throw new ValidationException("The column \"" + columns[i]
+                            + "\" appears twice.");
+                }
+                found[i] = at;
+                taken[at] = true;
             }
         }
-        return -1;
+        for (int i = 0; i < columns.length; i++) {
+            String[] others = ALSO.get(columns[i]);
+            for (int n = 0; others != null && n < others.length && found[i] < 0; n++) {
+                for (int at = 0; at < row.size() && found[i] < 0; at++) {
+                    if (!taken[at] && heading(row.get(at)).equals(heading(others[n]))) {
+                        found[i] = at;
+                        taken[at] = true;
+                    }
+                }
+            }
+        }
+        return found;
     }
 
-    /** Capitals, spaces and a remark in brackets make no difference in a heading. */
+    /** Capitals, spaces, punctuation and a remark in brackets make no difference. */
     private static String heading(String text) {
-        return ImportValues.key(text.replaceAll("\\(.*", "")).toLowerCase(Locale.ROOT);
+        return ImportValues.key(text.replaceAll("\\(.*", "")).replace("&", "and")
+                .replaceAll("[^\\p{L}\\d]", "");
     }
 
     private static boolean isBlank(List<String> cells) {

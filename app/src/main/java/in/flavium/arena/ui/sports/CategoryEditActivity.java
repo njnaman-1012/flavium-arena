@@ -1,5 +1,7 @@
 package in.flavium.arena.ui.sports;
 
+import android.content.Context;
+import android.content.Intent;
 import android.os.Bundle;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -10,7 +12,9 @@ import in.flavium.arena.R;
 import in.flavium.arena.ui.common.BaseActivity;
 import in.flavium.arena.auth.AccessControl;
 import in.flavium.arena.data.CategoryRules;
+import in.flavium.arena.imports.NameMatcher;
 import in.flavium.arena.model.Category;
+import in.flavium.arena.model.RuleField;
 import in.flavium.arena.model.RuleSet;
 import in.flavium.arena.model.Sport;
 import in.flavium.arena.model.SportTemplate;
@@ -24,6 +28,10 @@ import java.util.Map;
  */
 public class CategoryEditActivity extends BaseActivity {
 
+    private static final String EXTRA_NAME = "name";
+    private static final String EXTRA_FEWEST = "fewest";
+    private static final String EXTRA_MOST = "most";
+
     private EditText etName, etDeadline;
     private Spinner spPreset;
     private LinearLayout rulesContainer;
@@ -33,6 +41,18 @@ public class CategoryEditActivity extends BaseActivity {
     private RuleForm form;
     /** Name filled in from a preset, so a later preset may replace it but not a typed name. */
     private String presetName = "";
+
+    /**
+     * A new category that an imported file mentions. The form is filled in with the name
+     * and, when the file lists team members, with the size of the teams; the person checks
+     * it and saves it. The result contains the id of the category as EXTRA_CATEGORY_ID.
+     */
+    public static Intent add(Context context, String sportId, String name, int fewest,
+                             int most) {
+        return new Intent(context, CategoryEditActivity.class)
+                .putExtra(EXTRA_SPORT_ID, sportId).putExtra(EXTRA_NAME, name)
+                .putExtra(EXTRA_FEWEST, fewest).putExtra(EXTRA_MOST, most);
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -71,8 +91,17 @@ public class CategoryEditActivity extends BaseActivity {
 
         RuleSet values;
         if (category.id == null) {
-            values = template.defaults();
+            values = startingValues(null);
             setUpPresets();
+            String name = getIntent().getStringExtra(EXTRA_NAME);
+            if (name != null) {
+                etName.setText(name);
+                SportTemplate.Preset like = NameMatcher.sport(name, template.presets,
+                        p -> p.name).match;
+                if (like != null) {
+                    spPreset.setSelection(template.presets.indexOf(like) + 1);
+                }
+            }
         } else {
             show(findViewById(R.id.tvPresetLabel), false);
             show(spPreset, false);
@@ -102,6 +131,26 @@ public class CategoryEditActivity extends BaseActivity {
         return values;
     }
 
+    /** The answers a new category starts with: those of a preset, and what a file says. */
+    private RuleSet startingValues(SportTemplate.Preset preset) {
+        RuleSet values = template.valuesFor(preset);
+        int most = getIntent().getIntExtra(EXTRA_MOST, 0);
+        RuleField type = template.field(RuleSet.PARTICIPATION);
+        if (most == 0 || type == null) {
+            return values;
+        }
+        for (String option : type.options) {
+            if (!option.equals("Individual") && !option.equals("Singles")) {
+                values.put(RuleSet.PARTICIPATION, option);
+                values.put(RuleSet.TEAM_MIN,
+                        String.valueOf(getIntent().getIntExtra(EXTRA_FEWEST, most)));
+                values.put(RuleSet.TEAM_MAX, String.valueOf(most));
+                break;
+            }
+        }
+        return values;
+    }
+
     /** The "Start from" list: the ready-made categories of this sport. */
     private void setUpPresets() {
         if (template.presets.isEmpty()) {
@@ -120,7 +169,7 @@ public class CategoryEditActivity extends BaseActivity {
             SportTemplate.Preset preset = index <= 0 ? null : template.presets.get(index - 1);
             // Rebuild the form with the preset's values.
             form = new RuleForm(this, rulesContainer, template.fields,
-                    template.valuesFor(preset));
+                    startingValues(preset));
             // Suggest the preset's name unless the organiser has typed their own.
             if (textOf(etName).isEmpty() || textOf(etName).equals(presetName)) {
                 presetName = preset == null ? "" : preset.name;
@@ -149,7 +198,9 @@ public class CategoryEditActivity extends BaseActivity {
         category.deadline = textOf(etDeadline);
         category.rules = form.read().toText();
 
-        if (attempt(() -> repo.saveCategory(currentUser, category))) {
+        String[] id = new String[1];
+        if (attempt(() -> id[0] = repo.saveCategory(currentUser, category))) {
+            setResult(RESULT_OK, new Intent().putExtra(EXTRA_CATEGORY_ID, id[0]));
             toast("Category saved");
             finish();
         }

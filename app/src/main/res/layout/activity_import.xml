@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Import of a CSV file: help, the two file buttons, the preview row by row, Import. -->
+<!-- Import of an Excel or CSV file: help, the file buttons, the preview row by row, Import. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/main"
     android:layout_width="match_parent"
@@ -88,6 +88,14 @@
                 android:dividerHeight="10dp"
                 android:scrollbars="none" />
 
+            <CheckBox
+                android:id="@+id/cbLate"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:minHeight="48dp"
+                android:visibility="gone" />
+
             <RadioGroup
                 android:id="@+id/rgStatus"
                 android:layout_width="match_parent"
@@ -118,6 +126,15 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="Import" />
+
+            <Button
+                android:id="@+id/btnSkipped"
+                style="@style/Widget.Arena.Button.Soft"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Save skipped rows (CSV)"
+                android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

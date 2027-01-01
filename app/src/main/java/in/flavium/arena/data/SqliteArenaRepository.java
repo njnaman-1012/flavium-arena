@@ -5,6 +5,7 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
 import in.flavium.arena.auth.AccessControl;
+import in.flavium.arena.imports.ImportOptions;
 import in.flavium.arena.imports.ImportReport;
 import in.flavium.arena.model.AdminAudit;
 import in.flavium.arena.model.AppSettings;
@@ -419,6 +420,11 @@ public class SqliteArenaRepository implements ArenaRepository {
         return registrations.saveRegistration(actorArg, registration);
     }
 
+    /** For ImportStore: an entry that may also be made after the deadline. */
+    String saveRegistration(User actorArg, Registration registration, boolean evenIfLate) {
+        return registrations.saveRegistration(actorArg, registration, evenIfLate);
+    }
+
     @Override
     public void setRegistrationLogo(User actorArg, String id, String logoPath) {
         registrations.setRegistrationLogo(actorArg, id, logoPath);
@@ -733,14 +739,14 @@ public class SqliteArenaRepository implements ArenaRepository {
     // =====================================================================
 
     @Override
-    public ImportReport importRegistrations(User actorArg, String csv, boolean approve,
-            boolean save) {
-        return imports.importRegistrations(actorArg, csv, approve, save);
+    public ImportReport importRegistrations(User actorArg, String csv,
+            ImportOptions options) {
+        return imports.importRegistrations(actorArg, csv, options);
     }
 
     @Override
-    public ImportReport importFixtures(User actorArg, String csv, boolean save) {
-        return imports.importFixtures(actorArg, csv, save);
+    public ImportReport importFixtures(User actorArg, String csv, ImportOptions options) {
+        return imports.importFixtures(actorArg, csv, options);
     }
 
     // =====================================================================

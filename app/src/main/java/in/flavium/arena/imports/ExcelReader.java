@@ -321,11 +321,17 @@ public final class ExcelReader {
     private static String csvOf(TreeMap<Integer, TreeMap<Integer, String>> rows) {
         StringBuilder csv = new StringBuilder();
         int next = 0;
+        int width = 0;
+        for (TreeMap<Integer, String> row : rows.values()) {
+            width = Math.max(width, row.lastKey());
+        }
         for (Map.Entry<Integer, TreeMap<Integer, String>> row : rows.entrySet()) {
             for (; next < row.getKey(); next++) {
                 csv.append('\n');
             }
-            int last = row.getValue().lastKey();
+            // The headings get a cell for every column, so a note beside the table is
+            // seen as a column without a heading and not as a misplaced comma.
+            int last = next < ImportTable.HEADING_ROWS ? width : row.getValue().lastKey();
             for (int i = 0; i <= last; i++) {
                 String cell = row.getValue().get(i);
                 csv.append(i == 0 ? "" : ",");

@@ -81,7 +81,9 @@ public class ExcelImportTest {
                         + "<c r=\"D3\" s=\"3\"><v>2</v></c>"
                         + "<c r=\"E3\" t=\"str\"><f>A1</f><v>CS 2ND</v></c><c r=\"F3\" s=\"1\"/>"
                         + "</row>")));
-        assertEquals(Arrays.asList("Sport", "", "Tug of War"), rows.get(0));
+        // The first rows are as wide as the sheet: a note beside the table is a column
+        // without a heading, not a misplaced comma.
+        assertEquals(Arrays.asList("Sport", "", "Tug of War", "", ""), rows.get(0));
         assertEquals("A blank row keeps its number", 3, rows.size());
         assertEquals(Arrays.asList("9816008923", "2027-01-20", "16:30", "2", "CS 2ND"),
                 rows.get(2));

@@ -100,6 +100,14 @@ final class RegistrationStore extends Store {
     }
 
     public String saveRegistration(User actorArg, Registration registration) {
+        return saveRegistration(actorArg, registration, false);
+    }
+
+    /**
+     * "evenIfLate" accepts a new entry after the deadline of its category. Only the
+     * import of a file asks for it, when Faculty or Core has ticked "Import anyway".
+     */
+    String saveRegistration(User actorArg, Registration registration, boolean evenIfLate) {
         User actor = repo.actorIn(actorArg,
                 registration.id == null ? repo.sportOfCategory(registration.categoryId) : repo.sportOfRegistration(registration.id));
         boolean isNew = registration.id == null;
@@ -171,7 +179,7 @@ final class RegistrationStore extends Store {
                     + "the second team a label such as \"Team B\"."
                     : "\"" + name + "\" is already registered in this category.");
         }
-        if (isNew) {
+        if (isNew && !(evenIfLate && AccessControl.canImportCsv(actor))) {
             checkDeadline(category);
         }
 
@@ -276,11 +284,15 @@ final class RegistrationStore extends Store {
 
     /** A new entry is accepted until the registration deadline of the category. */
     static void checkDeadline(Category category) {
-        if (!category.deadline.isEmpty()
-                && DateUtil.today().compareTo(category.deadline) > 0) {
+        if (isLate(category)) {
             throw new ValidationException("The registration deadline (" + category.deadline
                     + ") has passed. Extend the deadline in the category settings first.");
         }
+    }
+
+    static boolean isLate(Category category) {
+        return !category.deadline.isEmpty()
+                && DateUtil.today().compareTo(category.deadline) > 0;
     }
 
     public void setRegistrationLogo(User actorArg, String id, String logoPath) {

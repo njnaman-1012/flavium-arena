@@ -1,5 +1,6 @@
 package in.flavium.arena.data;
 
+import in.flavium.arena.imports.ImportOptions;
 import in.flavium.arena.imports.ImportReport;
 import in.flavium.arena.model.AdminAudit;
 import in.flavium.arena.model.Branch;
@@ -267,14 +268,14 @@ public interface ArenaRepository {
     // ----- CSV import: Faculty and Core only -----
 
     /**
-     * Checks a CSV file of registrations and reports on every row. With "save" the new
-     * rows are also stored, all of them or, when a single row is wrong, none. "approve"
-     * stores them as approved instead of pending. Entries that exist are skipped.
+     * Checks a CSV file of registrations and reports on every row. When the options say
+     * "save", the rows without a problem are also stored. Wrong rows and entries that
+     * exist are skipped, and nothing that exists is changed.
      */
-    ImportReport importRegistrations(User actor, String csv, boolean approve, boolean save);
+    ImportReport importRegistrations(User actor, String csv, ImportOptions options);
 
     /** The same for fixtures, which can only use approved registrations. */
-    ImportReport importFixtures(User actor, String csv, boolean save);
+    ImportReport importFixtures(User actor, String csv, ImportOptions options);
 
     // ----- Standings and statistics -----
     List<StandingRow> getStandings(String categoryId);
